@@ -77,6 +77,8 @@ struct MessageText: View {
 
     private enum Seg { case word(String), emoji(String) }
 
+    private func remember() { if let c = ce { for (k, v) in c { if let o = v as? J { CECache.shared.urls[k] = o.s("url"); CECache.shared.fallback[k] = o.s("emoji") } } } }
+
     private var segs: [Seg] {
         let ns = text as NSString
         var out: [Seg] = []
@@ -94,6 +96,7 @@ struct MessageText: View {
     }
 
     var body: some View {
+        let _ = remember()
         if text.contains(":ce-") {
             FlowLayout {
                 ForEach(Array(segs.enumerated()), id: \.offset) { _, s in
@@ -124,4 +127,140 @@ struct AnimatedImage: UIViewRepresentable {
         return w
     }
     func updateUIView(_ w: WKWebView, context: Context) {}
+}
+
+// MARK: - custom emoji in the message field
+
+/// Remembers where each custom emoji picture lives (filled by the panel and by messages), and the pictures themselves.
+final class CECache {
+    static let shared = CECache()
+    var urls: [String: String] = [:]
+    var fallback: [String: String] = [:]
+    private var images: [String: UIImage] = [:]
+    func remember(_ items: [J]) { for i in items { let id = i.s("id"); if !id.isEmpty { urls[id] = i.s("url"); fallback[id] = i.s("emoji") } } }
+    func image(_ id: String, done: @escaping () -> Void) -> UIImage? {
+        if let i = images[id] { return i }
+        guard let s = urls[id], let u = API.url(s) else { return nil }
+        URLSession.shared.dataTask(with: u) { d, _, _ in
+            if let d = d, let i = UIImage(data: d) { DispatchQueue.main.async { self.images[id] = i; done() } }
+        }.resume()
+        return nil
+    }
+}
+
+/// Text with the custom emoji of the keyboard panel as small pictures (a message field like on Android).
+/// `text` keeps the wire form: custom emoji are `:ce-xxxxxxxx:` tokens.
+struct CEField: UIViewRepresentable {
+    @Binding var text: String
+    @Binding var focused: Bool
+    var placeholder: String
+    var maxLines = 5
+
+    func makeCoordinator() -> Coord { Coord(self) }
+
+    func makeUIView(context: Context) -> UITextView {
+        let v = UITextView()
+        v.delegate = context.coordinator
+        v.backgroundColor = .clear; v.font = .systemFont(ofSize: 18)
+        v.textContainerInset = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0); v.textContainer.lineFragmentPadding = 0
+        v.isScrollEnabled = false
+        let ph = UILabel(); ph.text = placeholder; ph.font = .systemFont(ofSize: 18); ph.textColor = .placeholderText; ph.tag = 77
+        ph.translatesAutoresizingMaskIntoConstraints = false; v.addSubview(ph)
+        NSLayoutConstraint.activate([ph.leadingAnchor.constraint(equalTo: v.leadingAnchor), ph.topAnchor.constraint(equalTo: v.topAnchor, constant: 8)])
+        context.coordinator.view = v
+        context.coordinator.render(text)
+        return v
+    }
+
+    func updateUIView(_ v: UITextView, context: Context) {
+        context.coordinator.parent = self
+        if context.coordinator.serialize() != text { context.coordinator.render(text) }
+        v.viewWithTag(77)?.isHidden = !text.isEmpty
+        if focused, !v.isFirstResponder { DispatchQueue.main.async { v.becomeFirstResponder() } }
+        if !focused, v.isFirstResponder { DispatchQueue.main.async { v.resignFirstResponder() } }
+    }
+
+    @available(iOS 16.0, *)
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView v: UITextView, context: Context) -> CGSize? {
+        let w = proposal.width ?? 280
+        let h = v.sizeThatFits(CGSize(width: w, height: .greatestFiniteMagnitude)).height
+        let cap = (v.font?.lineHeight ?? 22) * CGFloat(maxLines) + 16
+        v.isScrollEnabled = h > cap
+        return CGSize(width: w, height: min(max(h, 38), cap))
+    }
+
+    final class Coord: NSObject, UITextViewDelegate {
+        var parent: CEField
+        weak var view: UITextView?
+        init(_ p: CEField) { parent = p }
+
+        func serialize() -> String {
+            guard let v = view else { return "" }
+            let a = v.attributedText ?? NSAttributedString()
+            var out = ""
+            a.enumerateAttributes(in: NSRange(location: 0, length: a.length)) { at, r, _ in
+                if let att = at[.attachment] as? CEAttachment { out += ":ce-" + att.id + ":" }
+                else { out += (a.string as NSString).substring(with: r) }
+            }
+            return out
+        }
+
+        func render(_ s: String) {
+            guard let v = view else { return }
+            let ns = s as NSString
+            let out = NSMutableAttributedString()
+            let base: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 18), .foregroundColor: UIColor.label]
+            var last = 0
+            for m in ceRegexPublic.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+                if m.range.location > last { out.append(NSAttributedString(string: ns.substring(with: NSRange(location: last, length: m.range.location - last)), attributes: base)) }
+                out.append(attachment(ns.substring(with: m.range(at: 1))))
+                last = m.range.location + m.range.length
+            }
+            if last < ns.length { out.append(NSAttributedString(string: ns.substring(from: last), attributes: base)) }
+            v.attributedText = out
+            v.typingAttributes = base
+            v.invalidateIntrinsicContentSize()
+        }
+
+        private func attachment(_ id: String) -> NSAttributedString {
+            let att = CEAttachment(id: id)
+            let side: CGFloat = 24
+            att.bounds = CGRect(x: 0, y: -5, width: side, height: side)
+            att.image = CECache.shared.image(id) { [weak self] in self?.render(self?.parent.text ?? "") } ?? emojiImage(CECache.shared.fallback[id] ?? "🙂", side)
+            return NSAttributedString(attachment: att)
+        }
+
+        private func emojiImage(_ e: String, _ side: CGFloat) -> UIImage {
+            UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+                (e as NSString).draw(at: .zero, withAttributes: [.font: UIFont.systemFont(ofSize: side - 6)])
+            }
+        }
+
+        func textViewDidChange(_ tv: UITextView) {
+            parent.text = serialize()
+            tv.viewWithTag(77)?.isHidden = !parent.text.isEmpty
+            tv.invalidateIntrinsicContentSize()
+        }
+        func textViewDidBeginEditing(_ tv: UITextView) { if !parent.focused { parent.focused = true } }
+        func textViewDidEndEditing(_ tv: UITextView) { if parent.focused { parent.focused = false } }
+    }
+}
+
+final class CEAttachment: NSTextAttachment {
+    var id = ""
+    convenience init(id: String) { self.init(data: nil, ofType: nil); self.id = id }
+}
+
+let ceRegexPublic = try! NSRegularExpression(pattern: ":ce-([a-f0-9]{8}):")
+
+/// Text for places that cannot draw pictures (chat list, quotes, notifications): custom emoji become their plain emoji.
+func plainCE(_ s: String) -> String {
+    guard s.contains(":ce-") else { return s }
+    let ns = s as NSString
+    var out = s
+    for m in ceRegexPublic.matches(in: s, range: NSRange(location: 0, length: ns.length)).reversed() {
+        let id = ns.substring(with: m.range(at: 1))
+        out = (out as NSString).replacingCharacters(in: m.range, with: CECache.shared.fallback[id].flatMap { $0.isEmpty ? nil : $0 } ?? "🙂")
+    }
+    return out
 }

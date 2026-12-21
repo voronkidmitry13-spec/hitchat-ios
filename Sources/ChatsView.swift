@@ -160,7 +160,7 @@ struct ChatsView: View {
                 Button { goTo(m.s("chatId")) } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(m.s("chatTitle")).font(.system(size: 15, weight: .semibold)).foregroundColor(Pal.onSurface)
-                        Text(m.s("text")).font(.system(size: 15)).foregroundColor(Pal.onVariant).lineLimit(2)
+                        Text(plainCE(m.s("text"))).font(.system(size: 15)).foregroundColor(Pal.onVariant).lineLimit(2)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 6)
                 }.buttonStyle(.plain)
             }
@@ -325,7 +325,7 @@ struct ChatRow: View {
     private var preview: String {
         guard let m = c.o("lastMessage") else { return "Нет сообщений" }
         let t = m.s("text")
-        if !t.isEmpty { return t }
+        if !t.isEmpty { return plainCE(t) }
         if m["sticker"] is J { return "Стикер" }
         if m["poll"] is J { return "Опрос" }
         if m["geo"] is J { return "Геопозиция" }

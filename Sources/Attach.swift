@@ -303,38 +303,63 @@ struct MoneyForm: View {
 struct StickerPanel: View {
     var onEmoji: (String) -> Void
     var onSticker: (String, String) -> Void
+    var onBackspace: () -> Void = {}
     @State private var packs: [J] = []
-    @State private var sel = 0          // 0 = emoji, 1... = packs, -1 = store
-    @State private var q = ""
+    @State private var mode = 0         // 0 = emoji (plain + custom emoji sets), 1 = stickers
+    @State private var emojiSel = 0     // 0 = plain emoji, 1... = custom emoji sets
+    @State private var stickerSel = 0   // index of the sticker set, -1 = the store
+    @State private var q = ""           // search over emoji, stickers and sets
+    @State private var storeQ = ""
     @State private var found: [J] = []
     @State private var recent: [String] = (UserDefaults.standard.string(forKey: "recentEmoji") ?? "").split(separator: " ").map(String.init)
 
-    private var stickerPacks: [J] { packs.filter { $0.s("kind") == "sticker" } }
+    private var stickerPacks: [J] { packs.filter { $0.s("kind") != "emoji" } }
     private var emojiPacks: [J] { packs.filter { $0.s("kind") == "emoji" } }
+    private var sq: String { q.trimmingCharacters(in: .whitespaces).lowercased() }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    chip(isOn: sel == 0) { sel = 0 } label: { Image(systemName: "face.smiling").font(.system(size: 22)) }
-                    ForEach(Array(stickerPacks.enumerated()), id: \.offset) { i, p in
-                        chip(isOn: sel == i + 1) { sel = i + 1 } label: { packThumb(p) }.accessibilityIdentifier("pack-\(i)")
-                    }
-                    ForEach(Array(emojiPacks.enumerated()), id: \.offset) { i, p in
-                        chip(isOn: sel == 100 + i) { sel = 100 + i } label: { packThumb(p) }
-                    }
-                    chip(isOn: sel == -1) { sel = -1 } label: { Image(systemName: "plus.circle").font(.system(size: 22)) }
-                }.padding(.horizontal, 10).padding(.vertical, 8)
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                searchField
+                if sq.isEmpty && stickerSel != -1 { strip }
+                Divider().opacity(0.5)
+                content
             }
-            Divider()
-            content
+            switcher
         }
-        .frame(height: 330).background(.ultraThinMaterial).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .frame(height: 340).background(.ultraThinMaterial).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .task { await load() }
     }
 
+    // MARK: search + strip of sets
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundColor(Pal.onVariant)
+            TextField("Поиск эмодзи и стикеров", text: $q).font(.system(size: 15)).autocorrectionDisabled()
+            if !q.isEmpty { Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Pal.onVariant) } }
+        }.padding(.horizontal, 12).frame(height: 38).background(Pal.containerHigh).clipShape(Capsule()).padding(.horizontal, 10).padding(.vertical, 6)
+    }
+
+    private var strip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                if mode == 0 {
+                    chip(isOn: emojiSel == 0) { emojiSel = 0 } label: { Text("😀").font(.system(size: 22)) }
+                    ForEach(Array(emojiPacks.enumerated()), id: \.offset) { i, p in
+                        chip(isOn: emojiSel == i + 1) { emojiSel = i + 1 } label: { packThumb(p) }
+                    }
+                } else {
+                    ForEach(Array(stickerPacks.enumerated()), id: \.offset) { i, p in
+                        chip(isOn: stickerSel == i) { stickerSel = i } label: { packThumb(p) }.accessibilityIdentifier("pack-\(i)")
+                    }
+                    chip(isOn: false) { stickerSel = -1 } label: { Image(systemName: "plus.circle").font(.system(size: 22)) }
+                }
+            }.padding(.horizontal, 10).padding(.vertical, 4)
+        }
+    }
+
     private func chip<L: View>(isOn: Bool, _ tap: @escaping () -> Void, @ViewBuilder label: () -> L) -> some View {
-        Button(action: tap) { label().foregroundColor(Pal.onSurface).frame(width: 44, height: 44).background(isOn ? Pal.primaryContainer : Color.clear).clipShape(RoundedRectangle(cornerRadius: 14)) }.buttonStyle(.plain)
+        Button(action: tap) { label().foregroundColor(Pal.onSurface).frame(width: 44, height: 44).background(isOn ? Pal.primaryContainer : Color.clear).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)) }.buttonStyle(.plain)
     }
 
     @ViewBuilder private func packThumb(_ p: J) -> some View {
@@ -344,43 +369,100 @@ struct StickerPanel: View {
         } else { Text(String(p.s("title").prefix(1))) }
     }
 
+    // MARK: switcher floating over the grid: Эмодзи / Стикеры and backspace
+    private var switcher: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach([(0, "Эмодзи", "face.smiling"), (1, "Стикеры", "note.text")], id: \.0) { m in
+                    Button { withAnimation(.easeOut(duration: 0.15)) { mode = m.0; if m.0 == 1 && stickerSel == -1 { stickerSel = 0 } } } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: m.2).font(.system(size: 17, weight: .semibold))
+                            if mode == m.0 { Text(m.1).font(.system(size: 13, weight: .bold)).lineLimit(1) }
+                        }.foregroundColor(mode == m.0 ? .white : Pal.onVariant).padding(.horizontal, mode == m.0 ? 14 : 12).frame(height: 40)
+                            .background(mode == m.0 ? Pal.primary : Color.clear).clipShape(Capsule())
+                    }.buttonStyle(.plain).accessibilityIdentifier("mode-\(m.0)")
+                }
+            }.padding(4).background(.regularMaterial).clipShape(Capsule()).shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+            Spacer()
+            Button { onBackspace() } label: {
+                Image(systemName: "delete.left").font(.system(size: 20)).foregroundColor(Pal.onVariant).frame(width: 50, height: 50).background(.regularMaterial).clipShape(Circle()).shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+            }.buttonStyle(.plain)
+        }.padding(.horizontal, 10).padding(.bottom, 8)
+    }
+
+    // MARK: content
     @ViewBuilder private var content: some View {
-        if sel == 0 {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
+        if !sq.isEmpty { searchResults }
+        else if mode == 0 { emojiContent }
+        else if stickerSel == -1 { storeView }
+        else { stickerContent }
+    }
+
+    private func isCustom(_ p: J) -> Bool { p.s("kind") == "emoji" }
+
+    private var emojiContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                if emojiSel == 0 || emojiSel > emojiPacks.count {
                     if !recent.isEmpty { header("Недавние"); emojiGrid(recent) }
                     ForEach(emojiSets, id: \.0) { set in header(set.0); emojiGrid(set.1) }
-                }.padding(.bottom, 20)
-            }
-        } else if sel == -1 {
-            storeView
-        } else if sel >= 100, sel - 100 < emojiPacks.count {
-            let p = emojiPacks[sel - 100]
-            ScrollView {
-                VStack(spacing: 0) {
-                    Text(p.s("title")).font(.system(size: 14, weight: .bold)).foregroundColor(Pal.onVariant).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 8)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 8) {
-                        ForEach(p.a("items").map(Box.init)) { it in
-                            Button { onEmoji(":ce-\(it.id):") } label: {
-                                AsyncImage(url: API.url(it.j.s("url"))) { i in i.resizable().scaledToFit() } placeholder: { Text(it.j.s("emoji")) }.frame(width: 44, height: 44)
-                            }.buttonStyle(.plain)
-                        }
-                    }.padding(10)
+                } else {
+                    let p = emojiPacks[emojiSel - 1]
+                    header(p.s("title"))
+                    customGrid(p.a("items"))
                 }
-            }
-        } else if sel >= 1, sel - 1 < stickerPacks.count {
-            let p = stickerPacks[sel - 1]
-            ScrollView {
-                VStack(spacing: 0) {
-                    Text(p.s("title")).font(.system(size: 14, weight: .bold)).foregroundColor(Pal.onVariant).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 8)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                        ForEach(p.a("items").map(Box.init)) { it in
-                            Button { onSticker(p.s("id"), it.id) } label: { stickerCell(it.j) }.buttonStyle(.plain)
-                        }
-                    }.padding(10)
-                }
+                Color.clear.frame(height: 64)
             }
         }
+    }
+
+    private var stickerContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if stickerPacks.isEmpty { Text("Стикеров пока нет. Добавьте наборы кнопкой «+».").font(.system(size: 14)).foregroundColor(Pal.onVariant).padding(24) }
+                else {
+                    let p = stickerPacks[min(max(stickerSel, 0), stickerPacks.count - 1)]
+                    header(p.s("title"))
+                    stickerGrid(p, p.a("items"))
+                }
+                Color.clear.frame(height: 64)
+            }
+        }
+    }
+
+    private var searchResults: some View {
+        let items = { (p: J) in p.a("items").filter { it in it.s("name").lowercased().contains(sq) || p.s("title").lowercased().contains(sq) || it.s("e") == sq || it.s("emoji") == sq } }
+        let stk = stickerPacks.flatMap { p in items(p).map { (p, $0) } }.prefix(60)
+        let cust = emojiPacks.flatMap { p in items(p).map { (p, $0) } }.prefix(80)
+        let plain = (recent + emojiSets.flatMap { $0.1 }).filter { $0 == sq }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                if !plain.isEmpty { header("Эмодзи"); emojiGrid(Array(Set(plain))) }
+                if !stk.isEmpty { header("Стикеры"); LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                    ForEach(Array(stk.enumerated()), id: \.offset) { _, t in Button { onSticker(t.0.s("id"), t.1.s("id")) } label: { stickerCell(t.1) }.buttonStyle(.plain) } }.padding(.horizontal, 10) }
+                if !cust.isEmpty { header("Наборы эмодзи"); customGrid(cust.map { $0.1 }) }
+                if plain.isEmpty && stk.isEmpty && cust.isEmpty { Text("Ничего не найдено").foregroundColor(Pal.onVariant).padding(24) }
+                Color.clear.frame(height: 64)
+            }
+        }
+    }
+
+    private func customGrid(_ items: [J]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 8) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, it in
+                Button { CECache.shared.remember([it]); onEmoji(":ce-" + it.s("id") + ":") } label: {
+                    AsyncImage(url: API.url(it.s("url"))) { i in i.resizable().scaledToFit() } placeholder: { Text(it.s("emoji")) }.frame(width: 44, height: 44)
+                }.buttonStyle(.plain)
+            }
+        }.padding(.horizontal, 10)
+    }
+
+    private func stickerGrid(_ p: J, _ items: [J]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, it in
+                Button { onSticker(p.s("id"), it.s("id")) } label: { stickerCell(it) }.buttonStyle(.plain)
+            }
+        }.padding(.horizontal, 10)
     }
 
     @ViewBuilder private func stickerCell(_ it: J) -> some View {
@@ -405,21 +487,24 @@ struct StickerPanel: View {
         }.padding(.horizontal, 10)
     }
 
+    // MARK: store of sticker / emoji sets
     private var storeView: some View {
         VStack(spacing: 0) {
-            HStack { Image(systemName: "magnifyingglass").foregroundColor(Pal.onVariant); TextField("Найти набор стикеров", text: $q).onChange(of: q) { v in search(v) } }
-                .padding(12).background(Pal.containerHigh).clipShape(Capsule()).padding(10)
+            HStack {
+                Button { stickerSel = 0 } label: { Image(systemName: "chevron.left").foregroundColor(Pal.primary) }
+                Image(systemName: "magnifyingglass").foregroundColor(Pal.onVariant); TextField("Найти набор", text: $storeQ).onChange(of: storeQ) { v in search(v) }
+            }.padding(12).background(Pal.containerHigh).clipShape(Capsule()).padding(10)
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach((q.isEmpty ? [] : found).map(Box.init)) { p in
+                    ForEach((storeQ.isEmpty ? [] : found).map(Box.init)) { p in
                         HStack(spacing: 12) {
                             packThumb(p.j).frame(width: 40, height: 40)
-                            VStack(alignment: .leading) { Text(p.j.s("title")).font(.system(size: 16, weight: .semibold)).foregroundColor(Pal.onSurface); Text("\(p.j.a("items").count) стикеров").font(.system(size: 13)).foregroundColor(Pal.onVariant) }
+                            VStack(alignment: .leading) { Text(p.j.s("title")).font(.system(size: 16, weight: .semibold)).foregroundColor(Pal.onSurface); Text((isCustom(p.j) ? "эмодзи · " : "стикеры · ") + "\(p.j.a("items").count)").font(.system(size: 13)).foregroundColor(Pal.onVariant) }
                             Spacer()
                             Button(p.j.b("installed") ? "Убрать" : "Добавить") { toggle(p.j) }.font(.system(size: 14, weight: .semibold))
                         }.padding(.horizontal, 16).padding(.vertical, 8)
                     }
-                    if q.isEmpty { Text("Введите название набора, чтобы найти и добавить его").font(.system(size: 14)).foregroundColor(Pal.onVariant).padding(24) }
+                    if storeQ.isEmpty { Text("Введите название набора, чтобы найти и добавить его").font(.system(size: 14)).foregroundColor(Pal.onVariant).padding(24) }
                 }
             }
         }
@@ -427,14 +512,14 @@ struct StickerPanel: View {
 
     private func load() async {
         if Store.demo { packs = Demo.stickerPacks; return }
-        if let d = try? await API.get("/api/stickers") { packs = d.a("packs") }
+        if let d = try? await API.get("/api/stickers") { packs = d.a("packs"); for p in packs where p.s("kind") == "emoji" { CECache.shared.remember(p.a("items")) } }
     }
 
     private func search(_ v: String) {
         guard !v.isEmpty else { found = []; return }
         Task {
             try? await Task.sleep(nanoseconds: 300_000_000)
-            guard v == q else { return }
+            guard v == storeQ else { return }
             if let d = try? await API.get("/api/stickers/search?q=\(API.enc(v))") { found = d.a("packs") }
         }
     }
@@ -443,7 +528,7 @@ struct StickerPanel: View {
         Task {
             _ = try? await API.post("/api/stickers/install", ["pack": p.s("id"), "on": !p.b("installed")])
             await load()
-            if let d = try? await API.get("/api/stickers/search?q=\(API.enc(q))") { found = d.a("packs") }
+            if let d = try? await API.get("/api/stickers/search?q=\(API.enc(storeQ))") { found = d.a("packs") }
         }
     }
 }

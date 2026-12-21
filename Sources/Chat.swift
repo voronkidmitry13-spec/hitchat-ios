@@ -86,7 +86,7 @@ struct ChatView: View {
     @State private var note = ""
     @State private var locator = OneShotLocation()
     @StateObject private var rec = Recorder()
-    @FocusState private var focus: Bool
+    @State private var focus = false
 
     private var id: String { chat.s("id") }
     private var cur: J { st.chats.first { $0.s("id") == id } ?? chat }
@@ -243,7 +243,7 @@ struct ChatView: View {
         if !m.s("text").isEmpty { Button { UIPasteboard.general.string = m.s("text") } label: { Label("Копировать", systemImage: "doc.on.doc") } }
         Button { forwardMsg = m } label: { Label("Переслать", systemImage: "arrowshape.turn.up.right") }
         Button { Task { _ = try? await API.post("/api/chats/\(id)/messages/\(m.s("id"))/save"); await st.refresh() } } label: { Label("В избранное", systemImage: "bookmark") }
-        if mine && !m.s("text").isEmpty { Button { editing = m; reply = nil; text = m.s("text"); focus = true } label: { Label("Изменить", systemImage: "pencil") } }
+        if mine && !m.s("text").isEmpty { Button { editing = m; reply = nil; if let ce = m.o("ce") { for (k, v) in ce { if let o = v as? J { CECache.shared.urls[k] = o.s("url"); CECache.shared.fallback[k] = o.s("emoji") } } }; text = m.s("text"); focus = true } label: { Label("Изменить", systemImage: "pencil") } }
         if mine { Button(role: .destructive) { delete(m) } label: { Label("Удалить", systemImage: "trash") } }
     }
 
@@ -265,7 +265,7 @@ struct ChatView: View {
                                 onList: { j in panel = nil; send(["list": j]) },
                                 onMoney: { amt in panel = nil; sendMoney(amt) })
                 } else {
-                    StickerPanel(onEmoji: { e in text += e }, onSticker: { pack, sid in send(["sticker": ["pack": pack, "id": sid] as J]) })
+                    StickerPanel(onEmoji: { e in text += e }, onBackspace: { if text.hasSuffix(":"), let r = text.range(of: ":ce-[a-f0-9]{8}:$", options: .regularExpression) { text.removeSubrange(r) } else if !text.isEmpty { text.removeLast() } }, onSticker: { pack, sid in send(["sticker": ["pack": pack, "id": sid] as J]) })
                 }
             }.padding(.horizontal, 8).padding(.bottom, 6).transition(.move(edge: .bottom).combined(with: .opacity))
         }
@@ -273,8 +273,8 @@ struct ChatView: View {
 
     private var composer: some View {
         VStack(spacing: 0) {
-            if let r = reply { banner("Ответ", (r.s("text").isEmpty ? "Вложение" : r.s("text")), "arrowshape.turn.up.left") { reply = nil } }
-            if let e = editing { banner("Редактирование", e.s("text"), "pencil") { editing = nil; text = "" } }
+            if let r = reply { banner("Ответ", (r.s("text").isEmpty ? "Вложение" : plainCE(r.s("text"))), "arrowshape.turn.up.left") { reply = nil } }
+            if let e = editing { banner("Редактирование", plainCE(e.s("text")), "pencil") { editing = nil; text = "" } }
             if rec.recording {
                 HStack(spacing: 12) {
                     Circle().fill(Color.red).frame(width: 12, height: 12)
@@ -292,7 +292,7 @@ struct ChatView: View {
                     }.accessibilityIdentifier("attach")
                     HStack(alignment: .bottom, spacing: 8) {
                         Button { togglePanel(.emoji) } label: { Image(systemName: panel == .emoji ? "keyboard" : "face.smiling.inverse").font(.system(size: 24)).foregroundColor(Pal.onSurface) }.padding(.bottom, 14).accessibilityIdentifier("emoji-btn")
-                        TextField("Сообщение", text: $text, axis: .vertical).lineLimit(1...5).focused($focus)
+                        CEField(text: $text, focused: $focus, placeholder: "Сообщение")
                             .font(.system(size: 18)).padding(.vertical, 14)
                         if canSend {
                             Button { submit() } label: { Image(systemName: editing == nil ? "arrow.up.circle.fill" : "checkmark.circle.fill").font(.system(size: 36)).foregroundColor(Pal.primary) }
@@ -524,7 +524,7 @@ struct Bubble: View {
     private func quote(_ r: J) -> some View {
         HStack(spacing: 8) {
             RoundedRectangle(cornerRadius: 2).fill(mine ? Pal.onPrimary : Pal.primary).frame(width: 3)
-            Text(r.s("text").isEmpty ? "Вложение" : r.s("text")).font(.system(size: 14)).lineLimit(2).foregroundColor(sub)
+            Text(r.s("text").isEmpty ? "Вложение" : plainCE(r.s("text"))).font(.system(size: 14)).lineLimit(2).foregroundColor(sub)
         }.frame(height: 38).padding(.trailing, 4)
     }
 

@@ -179,7 +179,7 @@ struct ProfileScreen: View {
                 if !u.s("about").isEmpty {
                     if !u.s("username").isEmpty { Divider().padding(.horizontal, 16) }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(u.s("about")).font(.system(size: 16)).foregroundColor(Pal.onSurface)
+                        Text(plainCE(u.s("about"))).font(.system(size: 16)).foregroundColor(Pal.onSurface)
                         Text("О себе").font(.system(size: 13)).foregroundColor(Pal.onVariant)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
                 }
