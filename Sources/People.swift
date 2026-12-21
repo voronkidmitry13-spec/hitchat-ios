@@ -235,7 +235,6 @@ struct UserProfileView: View {
 
     private func load() async {
         if Store.demo { return }
-        if let d = try? await API.get("/api/users/\(id)") { full = d.o("user") ?? d }
         if let t = try? await API.get("/api/users/\(id)/music") { tracks = t.a("tracks") }
         if let c = try? await API.get("/api/contacts") { isContact = c.a("users").contains { $0.s("id") == id } }
     }
