@@ -140,6 +140,8 @@ struct ChatView: View {
         .onChange(of: pick) { it in loadPick(it) }
         .onChange(of: text) { _ in typingPing() }
         .task { await watch() }
+        .onAppear { st.depth += 1 }
+        .onDisappear { st.depth = max(0, st.depth - 1) }
     }
 
     // MARK: header / search

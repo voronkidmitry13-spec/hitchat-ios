@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MiningPage: View {
+    @EnvironmentObject var st: Store
     @Environment(\.dismiss) private var dismiss
     @State private var v: J = [:]
     @State private var queued = 0
@@ -80,6 +81,7 @@ struct MiningPage: View {
             .refreshable { await reload() }
         }
         .background(Pal.surface.ignoresSafeArea()).toolbar(.hidden, for: .navigationBar)
+        .onAppear { st.depth += 1 }.onDisappear { st.depth = max(0, st.depth - 1) }
     }
 
     private func fmt(_ d: Double) -> String {

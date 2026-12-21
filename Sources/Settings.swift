@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 enum SPage: Hashable { case profile, wallet, coins, mining, music, appearance, about, notifications, privacy, chats, data, devices, accounts }
 
@@ -103,6 +104,7 @@ struct ProfilePage: View {
 
 struct SubPage<Content: View>: View {
     let title: String
+    @EnvironmentObject var st: Store
     @Environment(\.dismiss) private var dismiss
     @ViewBuilder var content: Content
     var body: some View {
@@ -111,42 +113,87 @@ struct SubPage<Content: View>: View {
             ScrollView { VStack(spacing: 10) { content }.padding(.top, 8).padding(.bottom, 40) }
         }
         .background(Pal.pageBg.ignoresSafeArea()).toolbar(.hidden, for: .navigationBar)
+        .onAppear { st.depth += 1 }.onDisappear { st.depth = max(0, st.depth - 1) }
     }
 }
 
 struct ProfileSettings: View {
     @EnvironmentObject var st: Store
     @State private var name = ""
+    @State private var about = ""
+    @State private var username = ""
     @State private var busy = false
     @State private var note = ""
+    @State private var avatarPick: PhotosPickerItem? = nil
+    @State private var bannerPick: PhotosPickerItem? = nil
+    private let colors = ["#6D4FE0", "#C2185B", "#E64A19", "#F9A825", "#2E7D32", "#00838F", "#1565C0", "#6A1B9A"]
     var body: some View {
         SubPage(title: "Профиль") {
-            AvatarView(url: st.me.s("avatar"), initials: initialsOf(st.me.s("name")), color: st.me.s("color"), size: 96)
-            SectionLabel("Имя")
-            SectionCard {
-                TextField("Ваше имя", text: $name).font(.system(size: 18)).padding(18)
+            PhotosPicker(selection: $avatarPick, matching: .images) {
+                AvatarView(url: st.me.s("avatar"), initials: initialsOf(st.me.s("name")), color: st.me.s("color"), size: 104)
+                    .overlay(alignment: .bottomTrailing) { Image(systemName: "camera.fill").font(.system(size: 14)).foregroundColor(.white).padding(8).background(Pal.primary).clipShape(Circle()) }
             }
-            Button {
-                busy = true; note = ""
-                Task {
-                    do { _ = try await API.call("PATCH", "/api/profile", ["name": name.trimmingCharacters(in: .whitespaces)]); await st.refresh(); note = "Сохранено" }
-                    catch { note = error.localizedDescription }
-                    busy = false
-                }
-            } label: {
+            PhotosPicker(selection: $bannerPick, matching: .images) {
+                Label("Сменить баннер профиля", systemImage: "photo.on.rectangle").font(.system(size: 15, weight: .semibold)).foregroundColor(Pal.primary)
+            }
+            SectionLabel("Имя (до 10 символов)")
+            SectionCard { TextField("Ваше имя", text: $name).font(.system(size: 18)).padding(18) }
+            SectionLabel("О себе")
+            SectionCard { TextField("Пара слов о себе", text: $about, axis: .vertical).font(.system(size: 18)).padding(18) }
+            SectionLabel("Юзернейм")
+            SectionCard { TextField("username", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled().font(.system(size: 18)).padding(18) }
+            SectionLabel("Цвет профиля")
+            SectionCard {
+                HStack(spacing: 12) {
+                    ForEach(colors, id: \.self) { c in
+                        Button { save(["color": c]) } label: {
+                            Circle().fill(Color(hex: c)).frame(width: 32, height: 32)
+                                .overlay(Circle().stroke(Pal.onSurface, lineWidth: st.me.s("color").lowercased() == c.lowercased() ? 3 : 0))
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(16)
+            }
+            Button { saveAll() } label: {
                 Text(busy ? "Сохраняем…" : "Сохранить").font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 52)
                     .background(Pal.primary).foregroundColor(Pal.onPrimary).clipShape(Capsule())
-            }.disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty).padding(.horizontal, 14)
-            if !note.isEmpty { Text(note).foregroundColor(Pal.onVariant) }
+            }.disabled(busy).padding(.horizontal, 14)
+            if !note.isEmpty { Text(note).foregroundColor(Pal.onVariant).font(.footnote) }
             SectionLabel("Аккаунт")
             SectionCard {
-                infoRow("Юзернейм", st.me.s("username").isEmpty ? "не задан" : "@" + st.me.s("username"))
-                infoRow("Почта", st.me.s("email"))
+                HStack { Text("Почта").foregroundColor(Pal.onVariant); Spacer(); Text(st.me.s("email")).foregroundColor(Pal.onSurface) }.font(.system(size: 17)).padding(18)
             }
-        }.onAppear { name = st.me.s("name") }
+        }
+        .onAppear { name = st.me.s("name"); about = st.me.s("about"); username = st.me.s("username") }
+        .onChange(of: avatarPick) { it in upload(it, "avatar") }
+        .onChange(of: bannerPick) { it in upload(it, "banner") }
     }
-    private func infoRow(_ a: String, _ b: String) -> some View {
-        HStack { Text(a).foregroundColor(Pal.onVariant); Spacer(); Text(b).foregroundColor(Pal.onSurface) }.font(.system(size: 17)).padding(18)
+
+    private func save(_ body: J) {
+        Task { do { _ = try await API.patch("/api/profile", body); await st.refresh(); note = "Сохранено" } catch { note = error.localizedDescription } }
+    }
+
+    private func saveAll() {
+        busy = true; note = ""
+        Task {
+            do {
+                _ = try await API.patch("/api/profile", ["name": name.trimmingCharacters(in: .whitespaces), "about": about])
+                let u = username.trimmingCharacters(in: .whitespaces)
+                if !u.isEmpty && u != st.me.s("username") { _ = try await API.post("/api/profile/username", ["username": u]) }
+                await st.refresh(); note = "Сохранено"
+            } catch { note = error.localizedDescription }
+            busy = false
+        }
+    }
+
+    private func upload(_ it: PhotosPickerItem?, _ field: String) {
+        guard let it = it else { return }
+        Task {
+            if let d = try? await it.loadTransferable(type: Data.self) {
+                do { let u = try await API.upload(name: "\(field).jpg", data: d); _ = try await API.patch("/api/profile", [field: u]); await st.refresh(); note = "Сохранено" }
+                catch { note = error.localizedDescription }
+            }
+            avatarPick = nil; bannerPick = nil
+        }
     }
 }
 

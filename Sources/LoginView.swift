@@ -10,8 +10,11 @@ final class WebAuth: NSObject, ASWebAuthenticationPresentationContextProviding {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }.first { $0.isKeyWindow } ?? ASPresentationAnchor()
     }
 
-    func yandex() async throws -> String {
-        guard let url = URL(string: "https://hitchat.fun/api/auth/yandex/start?app=1") else { throw API.Err(msg: "Ошибка адреса") }
+    func yandex() async throws -> String { try await web("https://hitchat.fun/api/auth/yandex/start?app=1") }
+    func google() async throws -> String { try await web("https://hitchat.fun/app-google.html") }
+
+    private func web(_ address: String) async throws -> String {
+        guard let url = URL(string: address) else { throw API.Err(msg: "Ошибка адреса") }
         return try await withCheckedThrowingContinuation { cont in
             let s = ASWebAuthenticationSession(url: url, callbackURLScheme: "hitchat") { cb, err in
                 if let cb = cb {
@@ -59,10 +62,9 @@ struct LoginView: View {
                 if step == 0 {
                     field("Электронная почта", text: $email, kb: .emailAddress)
                     primary(busy ? "Отправляем…" : "Продолжить", enabled: !busy) { send() }
-                    if yandex {
-                        Text("или").foregroundColor(Pal.onVariant).padding(.vertical, 16)
-                        outlined("Войти через Яндекс") { yandexLogin() }
-                    }
+                    Text("или").foregroundColor(Pal.onVariant).padding(.vertical, 16)
+                    outlined("Войти через Google") { webLogin(google: true) }
+                    if yandex { outlined("Войти через Яндекс") { webLogin(google: false) }.padding(.top, 10) }
                 } else {
                     field("Код из письма", text: $code, kb: .numberPad)
                         .onChange(of: code) { v in
@@ -138,11 +140,11 @@ struct LoginView: View {
         }
     }
 
-    private func yandexLogin() {
+    private func webLogin(google: Bool) {
         busy = true; error = ""
         Task {
             do {
-                let c = try await webAuth.yandex()
+                let c = google ? try await webAuth.google() : try await webAuth.yandex()
                 _ = try await API.post("/api/auth/app-exchange", ["code": c])
                 await finish()
             } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {

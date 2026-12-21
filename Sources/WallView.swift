@@ -28,7 +28,7 @@ struct WallView: View {
                         if loaded[1] && tracks.isEmpty { empty("Треков пока нет", "Загрузите первый трек") }
                     }
                 }
-                .listStyle(.plain).scrollContentBackground(.hidden)
+                .listStyle(.plain).scrollContentBackground(.hidden).background(Pal.surface)
                 .refreshable { await load() }
                 Button { sheet = true } label: {
                     Image(systemName: "plus").font(.system(size: 26, weight: .semibold)).foregroundColor(.white)

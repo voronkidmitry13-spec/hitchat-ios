@@ -31,6 +31,7 @@ final class Store: ObservableObject {
     @Published var messages: [String: [J]] = [:]
     @Published var offline = false
     @Published var tab = 0
+    @Published var depth = 0   // number of pushed screens: the bottom bar hides while it is above zero
     static let demo = ProcessInfo.processInfo.arguments.contains("-demo")
     private var poll: Task<Void, Never>?
 
@@ -120,11 +121,11 @@ struct MainShell: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.bottom, player.current != nil ? 142 : 76)
+            .padding(.bottom, st.depth > 0 ? (player.current != nil ? 76 : 0) : (player.current != nil ? 142 : 76))
 
             VStack(spacing: 8) {
                 if player.current != nil { MiniPlayer { fullPlayer = true } }
-                HomeBar(tab: $st.tab, unread: st.hasUnread)
+                if st.depth == 0 { HomeBar(tab: $st.tab, unread: st.hasUnread) }
             }
         }
         .frame(width: geo.size.width, height: geo.size.height)

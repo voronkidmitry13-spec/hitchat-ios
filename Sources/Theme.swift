@@ -97,8 +97,8 @@ struct NavRow: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous).fill(color).frame(width: 54, height: 54)
                     .overlay(Image(systemName: icon).font(.system(size: 23, weight: .semibold)).foregroundColor(.white))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface).lineLimit(1)
-                    if !subtitle.isEmpty { Text(subtitle).font(.system(size: 14)).foregroundColor(Pal.onVariant).lineLimit(1) }
+                    Text(title).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface).lineLimit(1).minimumScaleFactor(0.8)
+                    if !subtitle.isEmpty { Text(subtitle).font(.system(size: 14)).foregroundColor(Pal.onVariant).lineLimit(1).minimumScaleFactor(0.8) }
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundColor(Pal.onVariant)
@@ -155,13 +155,13 @@ struct HomeBar: View {
                 Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { tab = i } } label: {
                     HStack(spacing: 5) {
                         Image(systemName: items[i].1).font(.system(size: 19, weight: .semibold))
-                            .overlay(alignment: .topTrailing) { if i == 0 && unread { Circle().fill(Pal.error).frame(width: 9, height: 9).offset(x: 5, y: -3) } }
                         if on { Text(items[i].0).font(.system(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7) }
                     }
                     .foregroundColor(on ? Pal.onPrimary : Pal.onVariant)
                     .padding(.horizontal, on ? 12 : 0)
                     .frame(minWidth: 38, maxWidth: on ? .infinity : 38).frame(height: 42)
                     .background(on ? Pal.primary : Color.clear).clipShape(Capsule())
+                    .overlay(alignment: .topTrailing) { if i == 0 && unread && !on { Circle().fill(Pal.error).frame(width: 10, height: 10).offset(x: -2, y: 4) } }
                 }.buttonStyle(.plain).layoutPriority(on ? 1 : 0).accessibilityIdentifier("tab\(i)")
             }
             Button { withAnimation { tab = 5 } } label: {
