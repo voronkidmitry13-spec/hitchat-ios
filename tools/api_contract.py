@@ -164,6 +164,25 @@ check("wall: delete post", code == 200, r)
 code, r = call("POST", "/api/wall/tracks", {"url": up["attachment"]["url"], "title": "t"})
 check("wall: track with non-audio file is refused", code == 400, r)
 
+
+code, sp = call("GET", "/api/stickers")
+packs = sp.get("packs", [])
+check("stickers: packs list (id, title, kind, items)", code == 200 and packs and has(packs[0], "id", "title", "kind", "items"), sp)
+if packs:
+    pk = next((p for p in packs if p.get("kind") == "sticker" and p.get("items")), packs[0])
+    code, sm = call("POST", f"/api/chats/{cid}/messages", {"text": "", "sticker": {"pack": pk["id"], "id": pk["items"][0]["id"]}})
+    check("send sticker {pack, id}", code in (200, 201) and "sticker" in sm.get("message", sm), sm)
+code, r = call("GET", "/api/stickers/search?q=class")
+check("sticker pack search", code == 200 and "packs" in r, r)
+code, r = call("GET", "/api/calls/config")
+check("calls: ICE servers", code == 200 and isinstance(r.get("iceServers"), list) and r["iceServers"], r)
+code, r = call("GET", "/api/calls/events")
+check("calls: events poll", code == 200 and "events" in r, r)
+code, r = call("POST", "/api/calls", {"chatId": cid, "mode": "audio"})
+check("calls: cannot call yourself / saved chat (refused cleanly)", code in (400, 403, 404), r)
+code, r = call("GET", "/api/calls/mine")
+check("calls: history", code == 200 and "calls" in r, r)
+
 failed = [n for n, ok in results if not ok]
 print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
 sys.exit(1 if failed else 0)

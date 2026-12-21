@@ -35,6 +35,8 @@ final class ShotTests: XCTestCase {
         if attach.waitForExistence(timeout: 5) {
             attach.tap(); sleep(2); shot("04-attach-gallery")
             for t in ["Место", "Опрос"] { let b = app.buttons["atab-\(t)"]; if b.waitForExistence(timeout: 3) { b.tap(); sleep(2); shot("05-attach-\(t)") } }
+            let g = app.buttons["atab-Галерея"]
+            if g.waitForExistence(timeout: 3) { g.tap(); sleep(3); shot("05-attach-gallery-after") }
             attach.tap(); sleep(1)
         }
         let emoji = app.buttons["emoji-btn"]

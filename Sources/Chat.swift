@@ -206,6 +206,9 @@ struct ChatView: View {
                 if let l = all.last { withAnimation { proxy.scrollTo(l.s("id"), anchor: .bottom) }; markRead() }
             }
             .onAppear { if let l = all.last { proxy.scrollTo(l.s("id"), anchor: .bottom) } }
+            .onChange(of: panel) { _ in
+                if let l = all.last { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { withAnimation { proxy.scrollTo(l.s("id"), anchor: .bottom) } } }
+            }
         }
     }
 

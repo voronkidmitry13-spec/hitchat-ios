@@ -150,7 +150,7 @@ struct AttachPanel: View {
             .glass(Capsule()).padding(.horizontal, 12).padding(.bottom, 8)
             .frame(maxWidth: 430)
         }
-        .frame(height: 360)
+        .frame(height: 330)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
@@ -325,7 +325,7 @@ struct StickerPanel: View {
             Divider()
             content
         }
-        .frame(height: 340).background(.ultraThinMaterial).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .frame(height: 330).background(.ultraThinMaterial).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .task { await load() }
     }
 
@@ -353,12 +353,14 @@ struct StickerPanel: View {
         } else if sel - 1 < stickerPacks.count {
             let p = stickerPacks[sel - 1]
             ScrollView {
-                Text(p.s("title")).font(.system(size: 14, weight: .bold)).foregroundColor(Pal.onVariant).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 8)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                    ForEach(p.a("items").map(Box.init)) { it in
-                        Button { onSticker(p.s("id"), it.id) } label: { stickerCell(it.j) }.buttonStyle(.plain)
-                    }
-                }.padding(10)
+                VStack(spacing: 0) {
+                    Text(p.s("title")).font(.system(size: 14, weight: .bold)).foregroundColor(Pal.onVariant).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 8)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                        ForEach(p.a("items").map(Box.init)) { it in
+                            Button { onSticker(p.s("id"), it.id) } label: { stickerCell(it.j) }.buttonStyle(.plain)
+                        }
+                    }.padding(10)
+                }
             }
         }
     }
