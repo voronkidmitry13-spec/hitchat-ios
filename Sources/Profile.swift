@@ -6,6 +6,7 @@ struct ProfileScreen: View {
     @EnvironmentObject var st: Store
     @EnvironmentObject var player: TrackPlayer
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.barInset) private var barInset
     let user: J
     var asTab = false
 
@@ -35,7 +36,7 @@ struct ProfileScreen: View {
                 infoCard.padding(.top, 12)
                 tabBar.padding(.top, 14)
                 tabContent.padding(.top, 8)
-                Spacer().frame(height: 30)
+                Spacer().frame(height: barInset + 30)
             }
         }
         .background(PageBackground())

@@ -65,6 +65,7 @@ final class Recorder: NSObject, ObservableObject {
 struct ChatView: View {
     @EnvironmentObject var st: Store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.barInset) private var barInset
     let chat: J
     @State private var text = ""
     @State private var sending = false
@@ -119,7 +120,7 @@ struct ChatView: View {
                 if isChannelReadOnly {
                     Text("Писать в канал могут только администраторы").font(.footnote).foregroundColor(Pal.onVariant).padding(14).glass(Capsule()).padding(8)
                 } else { composer }
-            }
+            }.padding(.bottom, barInset)
         }
         .background(PageBackground())
         .toolbar(.hidden, for: .navigationBar)

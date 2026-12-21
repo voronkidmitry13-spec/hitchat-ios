@@ -53,6 +53,12 @@ enum Pal {
 
 let accentChoices: [(Double, String)] = [(-1, "Фиолетовый"), (0, "Красный"), (24, "Оранжевый"), (45, "Жёлтый"), (140, "Зелёный"), (175, "Бирюзовый"), (210, "Синий"), (270, "Индиго"), (320, "Розовый")]
 
+private struct BarInsetKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+extension EnvironmentValues {
+    /// Height taken by the floating bottom bar / mini player: scroll content and floating buttons keep this far from the bottom.
+    var barInset: CGFloat { get { self[BarInsetKey.self] } set { self[BarInsetKey.self] = newValue } }
+}
+
 // MARK: - glass (Telegram-like translucent surfaces)
 
 extension View {

@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct WallView: View {
     @EnvironmentObject var st: Store
     @EnvironmentObject var tp: TrackPlayer
+    @Environment(\.barInset) private var barInset
     @State private var tab = 0
     @State private var posts: [J] = []
     @State private var tracks: [J] = []
@@ -27,6 +28,7 @@ struct WallView: View {
                         ForEach(tracks.map(Box.init)) { t in trackRow(t.j).listRowSeparator(.hidden).listRowBackground(Color.clear) }
                         if loaded[1] && tracks.isEmpty { empty("Треков пока нет", "Загрузите первый трек") }
                     }
+                    Color.clear.frame(height: barInset).listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
                 .listStyle(.plain).scrollContentBackground(.hidden).background(PageBackground())
                 .refreshable { await load() }
@@ -34,7 +36,7 @@ struct WallView: View {
                     Image(systemName: "plus").font(.system(size: 26, weight: .semibold)).foregroundColor(.white)
                         .frame(width: 60, height: 60).background(Pal.primary).clipShape(RoundedRectangle(cornerRadius: 20))
                         .shadow(radius: 6, y: 3)
-                }.padding(.trailing, 18).padding(.bottom, 8)
+                }.padding(.trailing, 18).padding(.bottom, barInset + 4)
             }
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {

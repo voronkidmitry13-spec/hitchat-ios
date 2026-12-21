@@ -177,7 +177,7 @@ struct StoryViewer: View {
                 Text(ago(story.s("createdAt"))).font(.system(size: 12)).foregroundColor(.white.opacity(0.8))
             }
             Spacer()
-            Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.white).frame(width: 40, height: 40).background(.ultraThinMaterial).clipShape(Circle()) }
+            Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.white).frame(width: 40, height: 40).background(.ultraThinMaterial).clipShape(Circle()) }.accessibilityIdentifier("story-close")
         }
     }
 

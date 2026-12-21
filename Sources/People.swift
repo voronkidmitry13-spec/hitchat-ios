@@ -171,6 +171,7 @@ struct AddMembersSheet: View {
 /// "Друзья": your contacts, search for people, open profiles.
 struct FriendsView: View {
     @EnvironmentObject var st: Store
+    @Environment(\.barInset) private var barInset
     @State private var q = ""
     @State private var found: [J] = []
     @State private var contacts: [J] = []
@@ -205,7 +206,7 @@ struct FriendsView: View {
                                 }.padding(.horizontal, 16).padding(.vertical, 8)
                             }.buttonStyle(.plain)
                         }
-                    }
+                    }.padding(.bottom, barInset)
                 }
             }
         }

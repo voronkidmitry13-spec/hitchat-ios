@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ChatsView: View {
     @EnvironmentObject var st: Store
+    @Environment(\.barInset) private var barInset
     @State private var q = ""
     @State private var folder = 0
     @State private var open: J? = nil
@@ -57,7 +58,7 @@ struct ChatsView: View {
                                 }
                                 if q.count >= 2 { remoteResults }
                                 if list.isEmpty && q.isEmpty { Text("Здесь пусто").foregroundColor(Pal.onVariant).padding(.top, 60) }
-                            }.padding(.bottom, 20)
+                            }.padding(.bottom, barInset + 20)
                         }
                         .refreshable { await st.refresh(); await st.loadStories() }
                     }
@@ -71,7 +72,7 @@ struct ChatsView: View {
                     Image(systemName: "plus").font(.system(size: 26, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer)
                         .frame(width: 62, height: 62).background(Pal.primaryContainer).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-                }.padding(.trailing, 18).padding(.bottom, 8).accessibilityIdentifier("fab")
+                }.padding(.trailing, 18).padding(.bottom, barInset + 4).accessibilityIdentifier("fab")
             }
             .background(PageBackground())
             .navigationDestination(isPresented: $pushed) { if let c = open { ChatView(chat: c) } }
@@ -299,6 +300,7 @@ struct ChatRow: View {
 }
 
 struct CallsView: View {
+    @Environment(\.barInset) private var barInset
     @State private var calls: [J] = []
     @State private var loaded = false
     var body: some View {

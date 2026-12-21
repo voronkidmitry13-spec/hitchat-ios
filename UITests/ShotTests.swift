@@ -18,7 +18,7 @@ final class ShotTests: XCTestCase {
         sleep(3); shot("01-chats")
         // stories
         let story = app.buttons["story-Алиса"]
-        if story.waitForExistence(timeout: 5) { story.tap(); sleep(2); shot("02-story"); app.tap(); sleep(1) }
+        if story.waitForExistence(timeout: 5) { story.tap(); sleep(2); shot("02-story"); let x = app.buttons["story-close"]; if x.waitForExistence(timeout: 3) { x.tap(); sleep(1) } }
         // chat
         let chat = app.staticTexts["Алиса (прошитая)"]
         if chat.waitForExistence(timeout: 5) { chat.tap(); sleep(2); shot("03-chat") }

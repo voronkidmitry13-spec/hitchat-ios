@@ -5,6 +5,7 @@ enum SPage: Hashable { case profile, wallet, coins, mining, music, appearance, a
 
 struct SettingsView: View {
     @EnvironmentObject var st: Store
+    @Environment(\.barInset) private var barInset
     @State private var path: [SPage] = []
 
     var body: some View {
@@ -54,7 +55,7 @@ struct SettingsView: View {
                     SectionCard {
                         NavRow(icon: "info.circle.fill", color: Color(hex: "00ACC1"), title: "О приложении", subtitle: "hitchat для iOS · 1.1") { path.append(.about) }
                     }
-                    Spacer().frame(height: 110)
+                    Spacer().frame(height: barInset + 20)
                 }
             }
             .background(PageBackground())

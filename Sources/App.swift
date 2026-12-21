@@ -125,7 +125,8 @@ struct MainShell: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .environment(\.barInset, st.depth == 0 ? (player.current != nil ? 148 : 82) : (player.current != nil ? 70 : 0))
+        .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
                 if player.current != nil { MiniPlayer { fullPlayer = true } }
                 if st.depth == 0 { HomeBar(tab: $st.tab, unread: st.hasUnread) }
