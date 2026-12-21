@@ -4,7 +4,11 @@ import Foundation
 enum Demo {
     @MainActor static func load(_ st: Store) {
         let now = ISO8601DateFormatter().string(from: Date())
-        let me: J = ["id": "me", "name": "Дмитрий Воронков", "username": "dmitry", "email": "me@example.com", "color": "#6D4FE0", "avatar": "", "giftCount": 2, "usernameCount": 1]
+        let me: J = ["id": "me", "name": "Дмитрий Воронков", "username": "dmitry", "email": "me@example.com", "color": "#6D4FE0", "avatar": "", "giftCount": 3, "usernameCount": 1, "about": "Делаю hitchat", "gifts": [
+            ["id": "g1", "name": "Лис", "number": 12, "pinned": true, "backdrop": ["c1": "#FFB74D", "c2": "#E65100", "name": "Закат", "pct": 4], "model": ["emoji": "🦊", "name": "Рыжий", "pct": 2], "symbol": ["emoji": "⭐", "name": "Звезда", "pct": 6]] as J,
+            ["id": "g2", "name": "Панда", "number": 77, "pinned": true, "backdrop": ["c1": "#81C784", "c2": "#1B5E20", "name": "Лес", "pct": 5], "model": ["emoji": "🐼", "name": "Бамбук", "pct": 3], "symbol": ["emoji": "🍃", "name": "Лист", "pct": 8]] as J,
+            ["id": "g3", "name": "Кит", "number": 5, "pinned": false, "backdrop": ["c1": "#64B5F6", "c2": "#0D47A1", "name": "Океан", "pct": 3], "model": ["emoji": "🐳", "name": "Синий", "pct": 1], "symbol": ["emoji": "🌊", "name": "Волна", "pct": 5]] as J
+        ] as [J]]
         st.me = me
         func chat(_ id: String, _ title: String, _ type: String, _ color: String, _ last: String, unread: Int = 0, pinned: Bool = false) -> J {
             ["id": id, "title": title, "type": type, "color": color, "initials": initialsOf(title), "avatar": "", "unread": unread, "pinned": pinned, "muted": false, "archived": false,

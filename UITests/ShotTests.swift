@@ -61,6 +61,25 @@ final class ShotTests: XCTestCase {
         tab(5); sleep(2); shot("15-profile")
     }
 
+    func testProfiles() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        sleep(3)
+        // own profile: the avatar tab of the bar
+        let me = app.buttons["tab5"]
+        XCTAssertTrue(me.waitForExistence(timeout: 8)); me.tap(); sleep(2)
+        shot("30-own-profile")
+        app.swipeUp(); sleep(1); shot("31-own-profile-down")
+        // somebody else's profile: open the chat, tap its header
+        app.buttons["tab0"].tap(); sleep(1)
+        app.staticTexts["Алиса (прошитая)"].firstMatch.tap(); sleep(2)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.07)).tap(); sleep(2)
+        shot("32-user-profile")
+        app.swipeUp(); sleep(1); shot("33-user-profile-down")
+        XCTAssertTrue(app.state == .runningForeground)
+    }
+
     func testCallScreen() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-democall"]
