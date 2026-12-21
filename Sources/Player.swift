@@ -106,7 +106,15 @@ struct SeekBar: View {
     var onSeek: (Double) -> Void = { _ in }
     var fg: Color = Pal.primary
     var bg: Color = Pal.onSurface.opacity(0.22)
-    private var bars: [CGFloat] { (0..<52).map { i in 0.25 + CGFloat((i * 7919 % 100)) / 100 * 0.75 } }
+    private var bars: [CGFloat] {
+        var r: [CGFloat] = []
+        for i in 0..<52 {
+            let m: Int = (i * 7919) % 100
+            let v: CGFloat = 0.25 + CGFloat(m) / 100.0 * 0.75
+            r.append(v)
+        }
+        return r
+    }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !(playing && (kind == "live" || kind == "flow")))) { tl in
