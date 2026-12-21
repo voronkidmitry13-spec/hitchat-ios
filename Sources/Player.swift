@@ -193,8 +193,8 @@ struct MiniPlayer: View {
             Button { p.stop() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundColor(Pal.onVariant).frame(width: 34, height: 44) }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(Pal.containerHigh).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 3).padding(.horizontal, 12)
+        .glass(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .shadow(color: .black.opacity(0.10), radius: 10, y: 3).padding(.horizontal, 12)
     }
 }
 

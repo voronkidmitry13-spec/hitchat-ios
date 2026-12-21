@@ -53,6 +53,33 @@ enum Pal {
 
 let accentChoices: [(Double, String)] = [(-1, "Фиолетовый"), (0, "Красный"), (24, "Оранжевый"), (45, "Жёлтый"), (140, "Зелёный"), (175, "Бирюзовый"), (210, "Синий"), (270, "Индиго"), (320, "Розовый")]
 
+// MARK: - glass (Telegram-like translucent surfaces)
+
+extension View {
+    /// Frosted translucent surface with a hairline edge.
+    func glass<S: Shape>(_ shape: S) -> some View {
+        self.background(.ultraThinMaterial, in: shape)
+            .overlay(shape.stroke(Pal.onSurface.opacity(0.08), lineWidth: 0.8))
+    }
+    /// Card: slightly see-through so the page background shows.
+    func card<S: Shape>(_ shape: S) -> some View {
+        self.background(Pal.surface.opacity(0.82), in: shape)
+            .overlay(shape.stroke(Pal.onSurface.opacity(0.06), lineWidth: 0.8))
+    }
+}
+
+/// Soft coloured wallpaper so the frosted bars have something to blur.
+struct PageBackground: View {
+    var body: some View {
+        ZStack {
+            Pal.pageBg
+            RadialGradient(colors: [Pal.primary.opacity(0.20), .clear], center: .init(x: 0.1, y: 0.05), startRadius: 0, endRadius: 360)
+            RadialGradient(colors: [Pal.primaryContainer.opacity(0.9), .clear], center: .init(x: 0.95, y: 0.55), startRadius: 0, endRadius: 420)
+            RadialGradient(colors: [Pal.primary.opacity(0.12), .clear], center: .init(x: 0.2, y: 1.0), startRadius: 0, endRadius: 380)
+        }.ignoresSafeArea()
+    }
+}
+
 // MARK: - building blocks
 
 struct TabTitle<Trailing: View>: View {
@@ -80,7 +107,8 @@ struct SectionCard<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(spacing: 0) { content }
-            .background(Pal.surface).clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .card(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .padding(.horizontal, 14)
     }
 }
@@ -103,7 +131,7 @@ struct NavRow: View {
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundColor(Pal.onVariant)
             }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).accessibilityIdentifier("nav-" + title)
     }
 }
 
@@ -116,7 +144,7 @@ struct RoundIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: size * 0.42, weight: .semibold)).foregroundColor(tint)
-                .frame(width: size, height: size).background(bg).clipShape(Circle())
+                .frame(width: size, height: size).glass(Circle())
         }.buttonStyle(.plain)
     }
 }
@@ -130,7 +158,7 @@ struct PageHeader: View {
             if let b = back { RoundIconButton(icon: "arrow.left", size: 46, action: b) }
             Text(title).font(.system(size: 20, weight: .bold)).foregroundColor(Pal.onSurface)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).frame(height: 46)
-                .background(Pal.surface).clipShape(Capsule())
+                .glass(Capsule())
         }.padding(.horizontal, 14).padding(.vertical, 6)
     }
 }
@@ -160,7 +188,7 @@ struct HomeBar: View {
                     .foregroundColor(on ? Pal.onPrimary : Pal.onVariant)
                     .padding(.horizontal, on ? 12 : 0)
                     .frame(minWidth: 38, maxWidth: on ? .infinity : 38).frame(height: 42)
-                    .background(on ? Pal.primary : Color.clear).clipShape(Capsule())
+                    .background(on ? Pal.primary.opacity(0.92) : Color.clear).clipShape(Capsule())
                     .overlay(alignment: .topTrailing) { if i == 0 && unread && !on { Circle().fill(Pal.error).frame(width: 10, height: 10).offset(x: -2, y: 4) } }
                 }.buttonStyle(.plain).layoutPriority(on ? 1 : 0).accessibilityIdentifier("tab\(i)")
             }
@@ -170,8 +198,8 @@ struct HomeBar: View {
             }.buttonStyle(.plain).frame(width: 44).accessibilityIdentifier("tab5")
         }
         .padding(.horizontal, 8).frame(height: 56).frame(maxWidth: .infinity)
-        .background(Pal.containerHigh).clipShape(Capsule())
-        .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
+        .glass(Capsule())
+        .shadow(color: .black.opacity(0.10), radius: 14, y: 4)
         .padding(.horizontal, 12).padding(.bottom, 6)
     }
 }

@@ -5,8 +5,17 @@ typealias J = [String: Any]
 
 extension Dictionary where Key == String, Value == Any {
     func s(_ k: String) -> String { (self[k] as? String) ?? "" }
-    func i(_ k: String) -> Int { (self[k] as? Int) ?? Int((self[k] as? Double) ?? 0) }
-    func d(_ k: String) -> Double { (self[k] as? Double) ?? Double((self[k] as? Int) ?? 0) }
+    /// Number readers never crash: missing, null, NaN, infinite or huge values become 0.
+    func d(_ k: String) -> Double {
+        let v: Double
+        if let x = self[k] as? Double { v = x } else if let x = self[k] as? Int { v = Double(x) } else if let x = self[k] as? NSNumber { v = x.doubleValue } else { v = 0 }
+        return v.isFinite ? v : 0
+    }
+    func i(_ k: String) -> Int {
+        if let x = self[k] as? Int { return x }
+        let v = d(k)
+        return abs(v) < 9e15 ? Int(v) : 0
+    }
     func b(_ k: String) -> Bool { (self[k] as? Bool) ?? false }
     func o(_ k: String) -> J? { self[k] as? J }
     func a(_ k: String) -> [J] { (self[k] as? [J]) ?? [] }

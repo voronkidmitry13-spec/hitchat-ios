@@ -28,7 +28,7 @@ struct WallView: View {
                         if loaded[1] && tracks.isEmpty { empty("Треков пока нет", "Загрузите первый трек") }
                     }
                 }
-                .listStyle(.plain).scrollContentBackground(.hidden).background(Pal.surface)
+                .listStyle(.plain).scrollContentBackground(.hidden).background(PageBackground())
                 .refreshable { await load() }
                 Button { sheet = true } label: {
                     Image(systemName: "plus").font(.system(size: 26, weight: .semibold)).foregroundColor(.white)
@@ -49,7 +49,7 @@ struct WallView: View {
                             }.buttonStyle(.plain)
                         }
                     }.padding(3).background(Pal.containerHigh).clipShape(Capsule())
-                }.background(Pal.surface)
+                }.background(.ultraThinMaterial)
             }
             .task(id: tab) { await load() }
             .sheet(isPresented: $sheet) {

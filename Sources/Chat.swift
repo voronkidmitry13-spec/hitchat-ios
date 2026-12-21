@@ -109,16 +109,19 @@ struct ChatView: View {
     private var peer: J? { cur.a("participants").first { $0.s("id") != meId } }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            if searching { searchBar }
-            messagesView
-            if !note.isEmpty { Text(note).font(.footnote).foregroundColor(Pal.error).padding(.bottom, 4) }
-            if isChannelReadOnly {
-                Text("Писать в канал могут только администраторы").font(.footnote).foregroundColor(Pal.onVariant).padding(14)
-            } else { composer }
+        messagesView
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) { header; if searching { searchBar } }
         }
-        .background(Pal.pageBg.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                if !note.isEmpty { Text(note).font(.footnote).foregroundColor(Pal.error).padding(.bottom, 4) }
+                if isChannelReadOnly {
+                    Text("Писать в канал могут только администраторы").font(.footnote).foregroundColor(Pal.onVariant).padding(14).glass(Capsule()).padding(8)
+                } else { composer }
+            }
+        }
+        .background(PageBackground())
         .toolbar(.hidden, for: .navigationBar)
         .photosPicker(isPresented: $photos, selection: $pick, matching: .any(of: [.images, .videos]))
         .fileImporter(isPresented: $files, allowedContentTypes: [.item]) { r in
@@ -159,7 +162,7 @@ struct ChatView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 8).padding(.vertical, 5).background(Pal.surface).clipShape(Capsule())
+                .padding(.horizontal, 8).padding(.vertical, 5).glass(Capsule())
             }.buttonStyle(.plain)
             Menu {
                 Button { info = true } label: { Label("Информация", systemImage: "info.circle") }
@@ -170,7 +173,7 @@ struct ChatView: View {
                 Button(role: .destructive) { chatAct("clear") } label: { Label("Очистить историю", systemImage: "eraser") }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 19, weight: .semibold)).foregroundColor(Pal.onSurface)
-                    .frame(width: 46, height: 46).background(Pal.surface).clipShape(Circle())
+                    .frame(width: 46, height: 46).glass(Circle())
             }
         }.padding(.horizontal, 10).padding(.vertical, 6)
     }
@@ -180,7 +183,7 @@ struct ChatView: View {
             Image(systemName: "magnifyingglass").foregroundColor(Pal.onVariant)
             TextField("Поиск по сообщениям", text: $find)
             if !find.isEmpty { Text("\(shown.count)").font(.footnote).foregroundColor(Pal.onVariant) }
-        }.padding(12).background(Pal.surface).clipShape(Capsule()).padding(.horizontal, 12).padding(.bottom, 4)
+        }.padding(12).glass(Capsule()).padding(.horizontal, 12).padding(.bottom, 4)
     }
 
     // MARK: messages
@@ -202,7 +205,7 @@ struct ChatView: View {
                     ForEach(rows) { r in
                         if let d = r.day {
                             Text(d).font(.system(size: 13, weight: .semibold)).foregroundColor(Pal.onVariant)
-                                .padding(.horizontal, 12).padding(.vertical, 4).background(Pal.surface.opacity(0.8)).clipShape(Capsule()).padding(.vertical, 6)
+                                .padding(.horizontal, 12).padding(.vertical, 4).glass(Capsule()).padding(.vertical, 6)
                         } else if let m = r.msg {
                             bubble(m).id(r.id)
                         }
@@ -254,7 +257,7 @@ struct ChatView: View {
                 HStack(alignment: .bottom, spacing: 8) {
                     Button { attach = true } label: {
                         Image(systemName: "paperclip").font(.system(size: 21, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer)
-                            .frame(width: 52, height: 52).background(Pal.primaryContainer).clipShape(Circle())
+                            .frame(width: 52, height: 52).glass(Circle())
                     }.accessibilityIdentifier("attach")
                     HStack(alignment: .bottom, spacing: 8) {
                         Button { emoji = true } label: { Image(systemName: "face.smiling.inverse").font(.system(size: 24)).foregroundColor(Pal.onSurface) }.padding(.bottom, 14)
@@ -267,7 +270,7 @@ struct ChatView: View {
                             Button { rec.start() } label: { Image(systemName: "mic.fill").font(.system(size: 22)).foregroundColor(Pal.onSurface) }.padding(.bottom, 15)
                         }
                     }
-                    .padding(.horizontal, 14).background(Pal.containerHigh).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .padding(.horizontal, 14).glass(RoundedRectangle(cornerRadius: 26, style: .continuous))
                 }.padding(.horizontal, 10).padding(.vertical, 8)
             }
         }
@@ -282,7 +285,7 @@ struct ChatView: View {
             }
             Spacer()
             Button(action: close) { Image(systemName: "xmark").foregroundColor(Pal.onVariant) }
-        }.padding(.horizontal, 16).padding(.vertical, 8).background(Pal.surface)
+        }.padding(.horizontal, 16).padding(.vertical, 8).background(.ultraThinMaterial)
     }
 
     // MARK: actions
@@ -442,7 +445,7 @@ struct Bubble: View {
     private var background: some View {
         Group {
             if mine { LinearGradient(colors: [Pal.primary, Pal.primaryDeep], startPoint: .topLeading, endPoint: .bottomTrailing) }
-            else { Pal.surface }
+            else { Pal.surface.opacity(0.94) }
         }
     }
 

@@ -40,9 +40,10 @@ struct ChatsView: View {
                         TextField("Поиск людей, чатов и сообщений", text: $q).font(.system(size: 17)).accessibilityIdentifier("search")
                         if !q.isEmpty { Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Pal.onVariant) } }
                     }
-                    .padding(.horizontal, 18).frame(height: 54).background(Pal.containerHigh).clipShape(Capsule())
+                    .padding(.horizontal, 18).frame(height: 54).glass(Capsule())
                     .padding(.horizontal, 16).padding(.bottom, 8)
 
+                    if q.isEmpty { StoriesBar() }
                     folderBar
 
                     if st.chats.isEmpty && !Store.demo {
@@ -58,7 +59,7 @@ struct ChatsView: View {
                                 if list.isEmpty && q.isEmpty { Text("Здесь пусто").foregroundColor(Pal.onVariant).padding(.top, 60) }
                             }.padding(.bottom, 20)
                         }
-                        .refreshable { await st.refresh() }
+                        .refreshable { await st.refresh(); await st.loadStories() }
                     }
                 }
 
@@ -72,7 +73,7 @@ struct ChatsView: View {
                         .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
                 }.padding(.trailing, 18).padding(.bottom, 8).accessibilityIdentifier("fab")
             }
-            .background(Pal.surface)
+            .background(PageBackground())
             .navigationDestination(isPresented: $pushed) { if let c = open { ChatView(chat: c) } }
             .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $sheet) { k in NewChatSheet(kind: k) { id in goTo(id) } }
@@ -279,7 +280,7 @@ struct ChatRow: View {
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(c.b("pinned") ? Pal.container : Color.clear)
+        .background(c.b("pinned") ? Pal.primary.opacity(0.07) : Color.clear)
         .contentShape(Rectangle())
     }
     private var preview: String {
@@ -326,7 +327,7 @@ struct CallsView: View {
                 }
             }
         }
-        .background(Pal.surface)
+        .background(PageBackground())
         .task { if Store.demo { loaded = true; return }; if let d = try? await API.get("/api/calls/mine") { calls = d.a("calls") }; loaded = true }
     }
 }

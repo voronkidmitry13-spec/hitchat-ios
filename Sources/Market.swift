@@ -33,7 +33,7 @@ struct CoinsPage: View {
             VStack(spacing: 4) {
                 Text("Баланс").foregroundColor(Pal.onVariant)
                 Text(String(format: "%.2f ISK", balance)).font(.system(size: 34, weight: .bold)).foregroundColor(Pal.onSurface)
-            }.frame(maxWidth: .infinity).padding(.vertical, 20).background(Pal.surface).clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous)).padding(.horizontal, 14)
+            }.frame(maxWidth: .infinity).padding(.vertical, 20).card(RoundedRectangle(cornerRadius: 28, style: .continuous)).padding(.horizontal, 14)
             SectionCard {
                 if loaded && coins.isEmpty { Text("Монет пока нет").foregroundColor(Pal.onVariant).padding(18) }
                 ForEach(coins.map(Box.init)) { c in
@@ -98,7 +98,7 @@ struct CoinDetail: View {
                 }
             }
         }
-        .background(Pal.pageBg.ignoresSafeArea())
+        .background(PageBackground())
         .navigationTitle(coin.s("symbol")).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
         .task { await loadChart() }

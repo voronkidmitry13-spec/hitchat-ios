@@ -23,7 +23,7 @@ struct SettingsView: View {
                             }
                             Spacer()
                             Image(systemName: "chevron.right").foregroundColor(Pal.onVariant)
-                        }.padding(18).background(Pal.surface).clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+                        }.padding(18).card(RoundedRectangle(cornerRadius: 32, style: .continuous))
                     }.buttonStyle(.plain).padding(.horizontal, 14)
 
                     SectionLabel("Профиль и кошелёк")
@@ -57,7 +57,7 @@ struct SettingsView: View {
                     Spacer().frame(height: 110)
                 }
             }
-            .background(Pal.pageBg)
+            .background(PageBackground())
             .navigationDestination(for: SPage.self) { p in
                 switch p {
                 case .profile: ProfileSettings()
@@ -80,28 +80,6 @@ struct SettingsView: View {
     }
 }
 
-/// The "profile" tab (your avatar in the bottom bar).
-struct ProfilePage: View {
-    @EnvironmentObject var st: Store
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                AvatarView(url: st.me.s("avatar"), initials: initialsOf(st.me.s("name")), color: st.me.s("color"), size: 120).padding(.top, 40)
-                Text(st.me.s("name")).font(.system(size: 28, weight: .bold)).foregroundColor(Pal.onSurface)
-                if !st.me.s("username").isEmpty { Text("@" + st.me.s("username")).font(.system(size: 17)).foregroundColor(Pal.onVariant) }
-                Text(st.me.s("email")).font(.system(size: 15)).foregroundColor(Pal.onVariant)
-                Spacer().frame(height: 12)
-                SectionCard {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Подарки: \(st.me.i("giftCount"))").foregroundColor(Pal.onSurface)
-                        Text("Юзернеймы: \(st.me.i("usernameCount"))").foregroundColor(Pal.onSurface)
-                    }.font(.system(size: 17)).padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }.background(Pal.pageBg)
-    }
-}
-
 struct SubPage<Content: View>: View {
     let title: String
     @EnvironmentObject var st: Store
@@ -112,7 +90,7 @@ struct SubPage<Content: View>: View {
             PageHeader(title: title, back: { dismiss() })
             ScrollView { VStack(spacing: 10) { content }.padding(.top, 8).padding(.bottom, 40) }
         }
-        .background(Pal.pageBg.ignoresSafeArea()).toolbar(.hidden, for: .navigationBar)
+        .background(PageBackground()).toolbar(.hidden, for: .navigationBar)
         .onAppear { st.depth += 1 }.onDisappear { st.depth = max(0, st.depth - 1) }
     }
 }
@@ -205,7 +183,7 @@ struct WalletPage: View {
             VStack(spacing: 6) {
                 Text("Баланс").foregroundColor(Pal.onVariant)
                 Text(String(format: "%.2f ISK", mine.d("balance"))).font(.system(size: 40, weight: .bold)).foregroundColor(Pal.onSurface)
-            }.frame(maxWidth: .infinity).padding(.vertical, 26).background(Pal.surface).clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous)).padding(.horizontal, 14)
+            }.frame(maxWidth: .infinity).padding(.vertical, 26).card(RoundedRectangle(cornerRadius: 28, style: .continuous)).padding(.horizontal, 14)
             SectionLabel("Монеты сообщества")
             SectionCard {
                 if coins.isEmpty { Text("Монет пока нет").foregroundColor(Pal.onVariant).padding(18) }

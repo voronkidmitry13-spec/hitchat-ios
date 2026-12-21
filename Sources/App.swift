@@ -31,6 +31,7 @@ final class Store: ObservableObject {
     @Published var messages: [String: [J]] = [:]
     @Published var offline = false
     @Published var tab = 0
+    @Published var stories: [J] = []
     @Published var depth = 0   // number of pushed screens: the bottom bar hides while it is above zero
     static let demo = ProcessInfo.processInfo.arguments.contains("-demo")
     private var poll: Task<Void, Never>?
@@ -38,7 +39,7 @@ final class Store: ObservableObject {
     func boot() async {
         if Store.demo { Demo.load(self); return }
         await refresh()
-        if loggedIn == true { start() }
+        if loggedIn == true { start(); await loadStories() }
     }
 
     func start() {
@@ -50,7 +51,7 @@ final class Store: ObservableObject {
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
                 await self?.refresh()
                 n += 1
-                if n % 12 == 0 { _ = try? await API.post("/api/presence", ["on": true]) }
+                if n % 12 == 0 { _ = try? await API.post("/api/presence", ["on": true]); await self?.loadStories() }
             }
         }
     }
@@ -72,6 +73,11 @@ final class Store: ObservableObject {
             offline = true
             if loggedIn == nil { loggedIn = false }
         }
+    }
+
+    func loadStories() async {
+        if Store.demo { return }
+        if let d = try? await API.get("/api/stories") { stories = d.a("stories") }
     }
 
     func logout() async {
@@ -108,29 +114,24 @@ struct MainShell: View {
     private var tab: Int { st.tab }
 
     var body: some View {
-        GeometryReader { geo in
-        ZStack(alignment: .bottom) {
-            Group {
-                switch tab {
-                case 0: ChatsView()
-                case 1: FriendsView()
-                case 2: WallView()
-                case 3: CallsView()
-                case 4: SettingsView()
-                default: ProfilePage()
-                }
+        Group {
+            switch tab {
+            case 0: ChatsView()
+            case 1: FriendsView()
+            case 2: WallView()
+            case 3: CallsView()
+            case 4: SettingsView()
+            default: ProfilePage()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.bottom, st.depth > 0 ? (player.current != nil ? 76 : 0) : (player.current != nil ? 142 : 76))
-
-            VStack(spacing: 8) {
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 6) {
                 if player.current != nil { MiniPlayer { fullPlayer = true } }
                 if st.depth == 0 { HomeBar(tab: $st.tab, unread: st.hasUnread) }
             }
         }
-        .frame(width: geo.size.width, height: geo.size.height)
-        }
-        .background(Pal.surface.ignoresSafeArea())
+        .background(PageBackground())
         .sheet(isPresented: $fullPlayer) { FullPlayerView().environmentObject(player) }
     }
 }

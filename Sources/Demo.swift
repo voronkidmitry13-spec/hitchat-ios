@@ -29,6 +29,24 @@ enum Demo {
             ["id": "u2", "name": "Эрик Мороз", "username": "erik", "color": "#F9A825", "avatar": ""],
             ["id": "u3", "name": "Саша Гельм", "username": "sasha", "color": "#7B1FA2", "avatar": ""]
         ]
+        func story(_ id: String, _ uid: String, _ name: String, _ color: String, _ text: String, viewed: Bool) -> J {
+            ["id": id, "userId": uid, "text": text, "media": NSNull(), "color": color, "color2": "#B06CF0", "createdAt": now, "viewCount": 3, "likeCount": 1, "viewed": viewed, "liked": false,
+             "author": ["id": uid, "name": name, "avatar": "", "color": color] as J]
+        }
+        st.stories = [story("s1", "u1", "Алиса", "#C2185B", "Привет из истории!", viewed: false), story("s2", "u2", "Эрик Мороз", "#F9A825", "Закат", viewed: true), story("s3", "me", "Дмитрий Воронков", "#6D4FE0", "Моя первая история", viewed: true)]
         st.loggedIn = true
     }
+
+    static let profileContent: J = [
+        "stories": [["id": "ps1", "userId": "me", "text": "Моя первая история", "media": NSNull(), "color": "#6D4FE0", "color2": "#B06CF0", "createdAt": ISO8601DateFormatter().string(from: Date()), "viewed": true, "viewCount": 3, "likeCount": 1] as J] as [J],
+        "media": [] as [J], "voice": [] as [J], "files": [["name": "договор.pdf", "size": 120000, "url": "/uploads/x.pdf"] as J] as [J], "links": [["url": "https://hitchat.fun"] as J] as [J]
+    ]
+
+    static let mining: J = [
+        "coin": ["id": "c1", "symbol": "DEMO", "name": "Демо монета", "logo": "", "color": NSNull(), "price": 2.5] as J,
+        "coins": [["id": "c1", "symbol": "DEMO", "name": "Демо монета", "logo": "", "color": NSNull(), "price": 2.5] as J] as [J],
+        "rate": 0, "cap": 0, "tap": 0.01389, "tapNew": 0.002778, "energy": 566, "maxEnergy": 1000, "regen": 0.5, "pending": 0.3473, "total": 8.6, "held": 8.6,
+        "miners": [["id": "m1", "level": 1, "rate": 5, "tap": 0.002778, "upCost": 150] as J, ["id": "m2", "level": 2, "rate": 7, "tap": 0.004, "upCost": 300] as J] as [J],
+        "minerPrice": 400, "maxMiners": 25, "maxLevel": 10, "balance": 1000.0
+    ]
 }

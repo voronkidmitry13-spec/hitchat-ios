@@ -168,90 +168,6 @@ struct AddMembersSheet: View {
     }
 }
 
-/// Another person's profile: status, contact add/remove, message, music.
-struct UserProfileView: View {
-    @EnvironmentObject var st: Store
-    @Environment(\.dismiss) private var dismiss
-    let user: J
-    @State private var full: J = [:]
-    @State private var tracks: [J] = []
-    @State private var isContact = false
-    @State private var busy = false
-    @State private var opened: String? = nil
-
-    private var u: J { full.isEmpty ? user : full }
-    private var id: String { user.s("id") }
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 10) {
-                AvatarView(url: u.s("avatar"), initials: initialsOf(u.s("name")), color: u.s("color"), size: 110).padding(.top, 18)
-                Text(u.s("name")).font(.system(size: 26, weight: .bold)).foregroundColor(Pal.onSurface)
-                if !u.s("username").isEmpty { Text("@" + u.s("username")).foregroundColor(Pal.onVariant) }
-                Text(u.b("online") ? "в сети" : "был(а) недавно").font(.system(size: 14)).foregroundColor(u.b("online") ? Pal.primary : Pal.onVariant)
-                if !u.s("about").isEmpty { Text(u.s("about")).foregroundColor(Pal.onSurface).multilineTextAlignment(.center).padding(.horizontal, 24).padding(.top, 4) }
-
-                if id != st.me.s("id") {
-                    HStack(spacing: 10) {
-                        Button { message() } label: { btn("Написать", "bubble.left.fill", true) }
-                        Button { toggleContact() } label: { btn(isContact ? "Убрать из контактов" : "В контакты", isContact ? "person.badge.minus" : "person.badge.plus", false) }
-                    }.padding(.horizontal, 14).padding(.top, 8)
-                }
-                SectionLabel("О человеке")
-                SectionCard {
-                    VStack(alignment: .leading, spacing: 8) {
-                        row("Подарки", "\(u.i("giftCount"))")
-                        row("Юзернеймы", "\(u.i("usernameCount"))")
-                    }.padding(16)
-                }
-                if !tracks.isEmpty {
-                    SectionLabel("Музыка")
-                    SectionCard {
-                        ForEach(tracks.prefix(10).map(Box.init2)) { t in
-                            HStack(spacing: 12) {
-                                CoverThumb(url: t.j.s("cover"), size: 44, radius: 12)
-                                VStack(alignment: .leading) { Text(t.j.s("title")).font(.system(size: 16, weight: .semibold)).foregroundColor(Pal.onSurface).lineLimit(1); Text(t.j.s("artist")).font(.system(size: 13)).foregroundColor(Pal.onVariant) }
-                                Spacer()
-                            }.padding(.horizontal, 16).padding(.vertical, 8)
-                        }
-                    }
-                }
-                Spacer().frame(height: 30)
-            }
-        }
-        .background(Pal.pageBg.ignoresSafeArea())
-        .navigationTitle("Профиль").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
-        .task { await load() }
-    }
-
-    private func row(_ a: String, _ b: String) -> some View {
-        HStack { Text(a).foregroundColor(Pal.onVariant); Spacer(); Text(b).foregroundColor(Pal.onSurface) }.font(.system(size: 17))
-    }
-    private func btn(_ t: String, _ icon: String, _ primary: Bool) -> some View {
-        Label(t, systemImage: icon).font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 48)
-            .background(primary ? Pal.primary : Pal.containerHigh).foregroundColor(primary ? Pal.onPrimary : Pal.onSurface).clipShape(Capsule())
-    }
-
-    private func load() async {
-        if Store.demo { return }
-        if let t = try? await API.get("/api/users/\(id)/music") { tracks = t.a("tracks") }
-        if let c = try? await API.get("/api/contacts") { isContact = c.a("users").contains { $0.s("id") == id } }
-    }
-    private func message() {
-        Task {
-            if let d = try? await API.post("/api/chats", ["userId": id]) { _ = d; await st.refresh(); st.tab = 0; dismiss() }
-        }
-    }
-    private func toggleContact() {
-        Task {
-            if isContact { _ = try? await API.delete("/api/contacts/\(id)") } else { _ = try? await API.post("/api/contacts/\(id)") }
-            isContact.toggle(); await st.refresh()
-        }
-    }
-}
-
-
 /// "Друзья": your contacts, search for people, open profiles.
 struct FriendsView: View {
     @EnvironmentObject var st: Store
@@ -268,7 +184,7 @@ struct FriendsView: View {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").foregroundColor(Pal.onSurface)
                 TextField("Найти людей", text: $q).onChange(of: q) { v in find(v) }
-            }.padding(.horizontal, 18).frame(height: 50).background(Pal.containerHigh).clipShape(Capsule()).padding(.horizontal, 16).padding(.bottom, 8)
+            }.padding(.horizontal, 18).frame(height: 50).glass(Capsule()).padding(.horizontal, 16).padding(.bottom, 8)
             if list.isEmpty {
                 Spacer()
                 Text(q.count >= 2 ? "Никого не нашли" : "Пока никого").font(.system(size: 20, weight: .semibold)).foregroundColor(Pal.onSurface)
@@ -293,7 +209,7 @@ struct FriendsView: View {
                 }
             }
         }
-        .background(Pal.surface)
+        .background(PageBackground())
         .sheet(item: Binding(get: { profile.map { Box(j: $0) } }, set: { if $0 == nil { profile = nil } })) { b in NavigationStack { UserProfileView(user: b.j) }.environmentObject(st) }
         .task { if !Store.demo, let d = try? await API.get("/api/contacts") { contacts = d.a("users") } }
     }
