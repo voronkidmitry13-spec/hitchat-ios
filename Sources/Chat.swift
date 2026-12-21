@@ -74,6 +74,7 @@ struct ChatView: View {
     @State private var pick: PhotosPickerItem? = nil
     @State private var files = false
     @State private var attach = false
+    @State private var emoji = false
     @State private var poll = false
     @State private var list = false
     @State private var info = false
@@ -131,6 +132,7 @@ struct ChatView: View {
             Button("Геопозиция") { sendGeo() }
             if cur.s("type") == "private" { Button("Перевод Искр") { moneySheet = true } }
         }
+        .sheet(isPresented: $emoji) { EmojiPanel { e in text += e }.presentationDetents([.medium]) }
         .sheet(isPresented: $poll) { PollSheet { p in send(["poll": p]) } }
         .sheet(isPresented: $list) { ListSheet { l in send(["list": l]) } }
         .sheet(isPresented: $info) { NavigationStack { ChatInfoView(chat: cur) }.environmentObject(st) }
@@ -255,7 +257,7 @@ struct ChatView: View {
                             .frame(width: 52, height: 52).background(Pal.primaryContainer).clipShape(Circle())
                     }.accessibilityIdentifier("attach")
                     HStack(alignment: .bottom, spacing: 8) {
-                        Image(systemName: "face.smiling.inverse").font(.system(size: 24)).foregroundColor(Pal.onSurface).padding(.bottom, 14)
+                        Button { emoji = true } label: { Image(systemName: "face.smiling.inverse").font(.system(size: 24)).foregroundColor(Pal.onSurface) }.padding(.bottom, 14)
                         TextField("Сообщение", text: $text, axis: .vertical).lineLimit(1...5).focused($focus)
                             .font(.system(size: 18)).padding(.vertical, 14)
                         if canSend {
@@ -678,5 +680,27 @@ struct SendMoneySheet: View {
                 }
             }
         }
+    }
+}
+
+let emojiSets: [(String, [String])] = [
+    ("Смайлы", ["😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "🙂", "😉", "😊", "😇", "🥰", "😍", "🤩", "😘", "😋", "😛", "😜", "🤪", "🤔", "🤨", "😐", "😶", "🙄", "😏", "😴", "😎", "🤓", "😢", "😭", "😤", "😡", "🤯", "😱", "🥳", "🥺", "😬", "🤗", "🤫"]),
+    ("Жесты", ["👍", "👎", "👌", "✌️", "🤞", "🤟", "🤘", "👏", "🙌", "🙏", "💪", "👋", "🤝", "☝️", "👀", "🫡", "🤌", "✊", "👊", "🫶"]),
+    ("Символы", ["❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "💔", "💯", "🔥", "✨", "⭐", "🎉", "🎁", "💡", "✅", "❌", "⚡", "💎", "🚀", "🌈", "☀️", "🌙"])
+]
+
+struct EmojiPanel: View {
+    var pick: (String) -> Void
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(emojiSets, id: \.0) { set in
+                    Text(set.0).font(.system(size: 14, weight: .bold)).foregroundColor(Pal.onVariant).padding(.horizontal, 16).padding(.top, 8)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 8), spacing: 6) {
+                        ForEach(set.1, id: \.self) { e in Button { pick(e) } label: { Text(e).font(.system(size: 30)) }.buttonStyle(.plain) }
+                    }.padding(.horizontal, 12)
+                }
+            }.padding(.bottom, 20)
+        }.background(Pal.surface)
     }
 }
