@@ -76,7 +76,7 @@ final class MiniAppManager: ObservableObject {
                 case "title": titleOverride = String("\(data ?? "")".prefix(40)); reply(true)
                 case "alert": alertText = "\(data ?? "")"; confirmIsAlert = true; confirmReply = { _ in reply(true) }
                 case "confirm": alertText = "\(data ?? "")"; confirmIsAlert = false; confirmReply = { ok in reply(ok) }
-                case "link": if let u = URL(string: "\(data ?? "")"), u.scheme == "https" { UIApplication.shared.open(u) }
+                case "link": if let u = URL(string: "\(data ?? "")"), u.scheme == "https" { UIApplication.shared.open(u, options: [:], completionHandler: nil) }
                 case "haptic": UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 case "main":
                     let dd = data as? J ?? [:]
