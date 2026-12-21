@@ -17,6 +17,9 @@ jobs:
           mkdir -p $A/Logo.imageset Sources/IconFiles
           swiftc -O tools_icon.swift -o mkicon
           ./mkicon logo.png Sources/IconFiles
+          mkdir -p $A/AppIcon.appiconset
+          cp Sources/IconFiles/iTunesArtwork.png $A/AppIcon.appiconset/icon.png
+          printf '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > $A/AppIcon.appiconset/Contents.json
           cp logo.png $A/Logo.imageset/logo.png
           printf '{"images":[{"filename":"logo.png","idiom":"universal"}],"info":{"author":"xcode","version":1}}' > $A/Logo.imageset/Contents.json
       - name: Install XcodeGen
@@ -64,6 +67,9 @@ jobs:
           mkdir -p $A/Logo.imageset Sources/IconFiles
           swiftc -O tools_icon.swift -o mkicon
           ./mkicon logo.png Sources/IconFiles
+          mkdir -p $A/AppIcon.appiconset
+          cp Sources/IconFiles/iTunesArtwork.png $A/AppIcon.appiconset/icon.png
+          printf '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > $A/AppIcon.appiconset/Contents.json
           cp logo.png $A/Logo.imageset/logo.png
           printf '{"images":[{"filename":"logo.png","idiom":"universal"}],"info":{"author":"xcode","version":1}}' > $A/Logo.imageset/Contents.json
       - name: Install XcodeGen
