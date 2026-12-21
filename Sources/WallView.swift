@@ -99,7 +99,7 @@ struct WallView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 AvatarView(url: au.s("avatar"), initials: initialsOf(au.s("name")), color: au.s("color"), size: 42)
-                VStack(alignment: .leading) { Text(au.s("name")).font(.headline); Text(ago(p.s("createdAt"))).font(.caption).foregroundColor(.secondary) }
+                VStack(alignment: .leading) { MarkedName(u: au, size: 17).font(.headline); Text(ago(p.s("createdAt"))).font(.caption).foregroundColor(.secondary) }
             }
             if !p.s("text").isEmpty { Text(p.s("text")) }
             if !p.a("media").isEmpty { MediaCarousel(media: p.a("media")) }

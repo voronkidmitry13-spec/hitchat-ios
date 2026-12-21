@@ -144,7 +144,7 @@ struct ChatView: View {
                 HStack(spacing: 10) {
                     ChatAvatar(c: cur, size: 38)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(cur.s("title")).font(.system(size: 17, weight: .bold)).foregroundColor(Pal.onSurface).lineLimit(1)
+                        (peerUser(cur, me: meId).map { MarkedName(u: $0, size: 17, name: cur.s("title")) } ?? MarkedName(cur.s("title"), size: 17)).font(.system(size: 17, weight: .bold)).foregroundColor(Pal.onSurface).lineLimit(1)
                         Text(subtitle).font(.system(size: 13)).foregroundColor(typing ? Pal.primary : Pal.onVariant).lineLimit(1)
                     }
                     Spacer(minLength: 0)

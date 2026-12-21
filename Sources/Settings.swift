@@ -19,7 +19,7 @@ struct SettingsView: View {
                         HStack(spacing: 16) {
                             AvatarView(url: st.me.s("avatar"), initials: initialsOf(st.me.s("name")), color: st.me.s("color"), size: 84)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(st.me.s("name")).font(.system(size: 24, weight: .bold)).foregroundColor(Pal.onSurface)
+                                MarkedName(u: st.me, size: 24).font(.system(size: 24, weight: .bold)).foregroundColor(Pal.onSurface)
                                 if !st.me.s("username").isEmpty { Text("@" + st.me.s("username")).font(.system(size: 17)).foregroundColor(Pal.onVariant) }
                             }
                             Spacer()

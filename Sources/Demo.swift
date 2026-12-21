@@ -4,7 +4,7 @@ import Foundation
 enum Demo {
     @MainActor static func load(_ st: Store) {
         let now = ISO8601DateFormatter().string(from: Date())
-        let me: J = ["id": "me", "name": "Дмитрий Воронков", "username": "dmitry", "email": "me@example.com", "color": "#6D4FE0", "avatar": "", "giftCount": 3, "usernameCount": 1, "about": "Делаю hitchat", "gifts": [
+        let me: J = ["id": "me", "name": "Дмитрий Воронков", "username": "dmitry", "badge": true, "verified": true, "nameEmoji": "🔥", "email": "me@example.com", "color": "#6D4FE0", "avatar": "", "giftCount": 3, "usernameCount": 1, "about": "Делаю hitchat", "gifts": [
             ["id": "g1", "name": "Лис", "number": 12, "pinned": true, "backdrop": ["c1": "#FFB74D", "c2": "#E65100", "name": "Закат", "pct": 4], "model": ["emoji": "🦊", "name": "Рыжий", "pct": 2], "symbol": ["emoji": "⭐", "name": "Звезда", "pct": 6]] as J,
             ["id": "g2", "name": "Панда", "number": 77, "pinned": true, "backdrop": ["c1": "#81C784", "c2": "#1B5E20", "name": "Лес", "pct": 5], "model": ["emoji": "🐼", "name": "Бамбук", "pct": 3], "symbol": ["emoji": "🍃", "name": "Лист", "pct": 8]] as J,
             ["id": "g3", "name": "Кит", "number": 5, "pinned": false, "backdrop": ["c1": "#64B5F6", "c2": "#0D47A1", "name": "Океан", "pct": 3], "model": ["emoji": "🐳", "name": "Синий", "pct": 1], "symbol": ["emoji": "🌊", "name": "Волна", "pct": 5]] as J
@@ -32,7 +32,7 @@ enum Demo {
             ["id": "m7", "from": "u1", "text": "", "createdAt": now, "attachment": ["name": "договор аренды.pdf", "url": "/uploads/x.pdf", "size": 245760, "type": "application/pdf"] as J, "reactions": [:] as J]
         ]
         st.contacts = [
-            ["id": "u1", "name": "Алиса", "username": "alice", "color": "#C2185B", "avatar": ""],
+            ["id": "u1", "name": "Алиса", "username": "alice", "verified": true, "nameEmoji": "🌸", "color": "#C2185B", "avatar": ""],
             ["id": "u2", "name": "Эрик Мороз", "username": "erik", "color": "#F9A825", "avatar": ""],
             ["id": "u3", "name": "Саша Гельм", "username": "sasha", "color": "#7B1FA2", "avatar": ""]
         ]

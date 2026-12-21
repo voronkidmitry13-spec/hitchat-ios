@@ -35,7 +35,7 @@ struct ProfileScreen: View {
                 cover
                 VStack(spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(u.s("name")).font(.system(size: 28, weight: .heavy)).foregroundColor(Pal.onSurface).multilineTextAlignment(.center)
+                        MarkedName(u: u, size: 28).font(.system(size: 28, weight: .heavy)).foregroundColor(Pal.onSurface).multilineTextAlignment(.center)
                         if u.b("bot") { Text("БОТ").font(.system(size: 11, weight: .bold)).foregroundColor(Pal.onPrimaryContainer).padding(.horizontal, 8).padding(.vertical, 2).background(Pal.primaryContainer, in: Capsule()) }
                     }.padding(.horizontal, 20)
                     Text(own ? "в сети" : (u.b("online") ? "в сети" : "был(а) недавно")).font(.system(size: 15)).foregroundColor(own || u.b("online") ? Color(hex: "2FB36B") : Pal.onVariant)
@@ -70,15 +70,7 @@ struct ProfileScreen: View {
     // MARK: cover
     private var cover: some View {
         ZStack(alignment: .bottom) {
-            GeometryReader { geo in
-                ZStack {
-                    LinearGradient(colors: [accent, accent.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    if !u.s("banner").isEmpty, let url = API.url(u.s("banner")) {
-                        AsyncImage(url: url) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }.frame(width: geo.size.width, height: 200).clipped()
-                    }
-                }.frame(width: geo.size.width, height: 200).clipped()
-                    .overlay(LinearGradient(colors: [.clear, Pal.pageBg], startPoint: .init(x: 0.5, y: 0.35), endPoint: .bottom))
-            }.frame(height: 200).frame(maxHeight: .infinity, alignment: .top)
+            BannerView(banner: u.s("banner"), accent: accent).frame(maxHeight: .infinity, alignment: .top)
 
             AvatarView(url: u.s("avatar"), initials: initialsOf(u.s("name")), color: u.s("color"), size: 108)
                 .padding(5).background(Pal.pageBg, in: Circle()).shadow(color: .black.opacity(0.2), radius: 8, y: 3)

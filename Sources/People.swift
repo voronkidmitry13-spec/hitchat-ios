@@ -91,7 +91,7 @@ struct ChatInfoView: View {
         HStack(spacing: 14) {
             AvatarView(url: u.s("avatar"), initials: initialsOf(u.s("name")), color: u.s("color"), size: 46)
             VStack(alignment: .leading, spacing: 1) {
-                Text(u.s("name")).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
+                MarkedName(u: u, size: 17).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
                 Text(u.b("online") ? "в сети" : "был(а) недавно").font(.system(size: 13)).foregroundColor(u.b("online") ? Pal.primary : Pal.onVariant)
             }
             Spacer()
@@ -151,7 +151,7 @@ struct AddMembersSheet: View {
                 Button { if picked.contains(u.id) { picked.remove(u.id) } else { picked.insert(u.id) } } label: {
                     HStack(spacing: 12) {
                         AvatarView(url: u.j.s("avatar"), initials: initialsOf(u.j.s("name")), color: u.j.s("color"), size: 42)
-                        Text(u.j.s("name")).foregroundColor(Pal.onSurface)
+                        MarkedName(u: u.j, size: 17).foregroundColor(Pal.onSurface)
                         Spacer()
                         Image(systemName: picked.contains(u.id) ? "checkmark.circle.fill" : "circle").foregroundColor(Pal.primary)
                     }
@@ -199,7 +199,7 @@ struct FriendsView: View {
                                 HStack(spacing: 14) {
                                     AvatarView(url: u.j.s("avatar"), initials: initialsOf(u.j.s("name")), color: u.j.s("color"), size: 52)
                                     VStack(alignment: .leading) {
-                                        Text(u.j.s("name")).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
+                                        MarkedName(u: u.j, size: 17).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
                                         if !u.j.s("username").isEmpty { Text("@" + u.j.s("username")).font(.system(size: 14)).foregroundColor(Pal.onVariant) }
                                     }
                                     Spacer()

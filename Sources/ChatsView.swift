@@ -146,7 +146,7 @@ struct ChatsView: View {
                     HStack(spacing: 14) {
                         AvatarView(url: u.j.s("avatar"), initials: initialsOf(u.j.s("name")), color: u.j.s("color"), size: 48)
                         VStack(alignment: .leading) {
-                            Text(u.j.s("name")).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
+                            MarkedName(u: u.j, size: 17).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
                             if !u.j.s("username").isEmpty { Text("@" + u.j.s("username")).font(.system(size: 14)).foregroundColor(Pal.onVariant) }
                         }
                         Spacer()
@@ -237,7 +237,7 @@ struct NewChatSheet: View {
                             HStack(spacing: 12) {
                                 AvatarView(url: u.j.s("avatar"), initials: initialsOf(u.j.s("name")), color: u.j.s("color"), size: 44)
                                 VStack(alignment: .leading) {
-                                    Text(u.j.s("name")).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
+                                    MarkedName(u: u.j, size: 17).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
                                     if !u.j.s("username").isEmpty { Text("@" + u.j.s("username")).font(.system(size: 14)).foregroundColor(Pal.onVariant) }
                                 }
                                 Spacer()
@@ -301,7 +301,7 @@ struct ChatRow: View {
             ChatAvatar(c: c, size: 56)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(c.s("title")).font(.system(size: 18, weight: .semibold)).foregroundColor(Pal.onSurface).lineLimit(1)
+                    (peerUser(c, me: st.me.s("id")).map { MarkedName(u: $0, size: 18, name: c.s("title")) } ?? MarkedName(c.s("title"), size: 18)).font(.system(size: 18, weight: .semibold)).foregroundColor(Pal.onSurface).lineLimit(1)
                     if c.b("pinned") { Image(systemName: "pin.fill").font(.system(size: 12)).foregroundColor(Pal.onVariant) }
                     if c.b("muted") { Image(systemName: "bell.slash.fill").font(.system(size: 12)).foregroundColor(Pal.onVariant) }
                     Spacer()

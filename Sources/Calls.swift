@@ -424,7 +424,7 @@ struct CallView: View {
                     AvatarView(url: call.peer.s("avatar"), initials: initialsOf(call.peer.s("name")), color: call.peer.s("color"), size: 130)
                         .shadow(color: Pal.primary.opacity(0.5), radius: 30)
                 }
-                Text(call.peer.s("name")).font(.system(size: 30, weight: .bold)).foregroundColor(.white).padding(.top, 18).shadow(radius: 6)
+                MarkedName(u: call.peer, size: 30).font(.system(size: 30, weight: .bold)).foregroundColor(.white).padding(.top, 18).shadow(radius: 6)
                 statusLine.padding(.top, 4)
                 Spacer()
                 controls.padding(.bottom, 36)

@@ -173,7 +173,7 @@ struct StoryViewer: View {
         HStack(spacing: 10) {
             AvatarView(url: group.author.s("avatar"), initials: initialsOf(group.author.s("name")), color: group.author.s("color"), size: 38)
             VStack(alignment: .leading, spacing: 0) {
-                Text(group.author.s("name")).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                MarkedName(u: group.author, size: 16).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
                 Text(ago(story.s("createdAt"))).font(.system(size: 12)).foregroundColor(.white.opacity(0.8))
             }
             Spacer()
