@@ -30,8 +30,7 @@ struct SettingsView: View {
                     SectionLabel("Профиль и кошелёк")
                     SectionCard {
                         NavRow(icon: "person.2.fill", color: Color(hex: "2F8CF0"), title: "Профиль и приватность", subtitle: "Имя, фото и данные аккаунта") { path.append(.profile) }
-                        NavRow(icon: "diamond.fill", color: Color(hex: "F59A23"), title: "Кошелёк Искры", subtitle: "Баланс ISK и монеты") { path.append(.wallet) }
-                        NavRow(icon: "chart.line.uptrend.xyaxis", color: Color(hex: "22B573"), title: "Монеты сообщества", subtitle: "Курсы, графики, покупка и продажа") { path.append(.coins) }
+                        NavRow(icon: "diamond.fill", color: Color(hex: "F59A23"), title: "Кошелёк", subtitle: "Баланс ISK, монеты, подарки и история") { path.append(.wallet) }
                         NavRow(icon: "hammer.fill", color: Color(hex: "16A9A1"), title: "Майнинг", subtitle: "Тапайте и добывайте монеты сообщества") { path.append(.mining) }
                         NavRow(icon: "music.note", color: Color(hex: "E5457A"), title: "Музыка", subtitle: "Внешний вид плеера") { path.append(.music) }
                     }
@@ -174,36 +173,6 @@ struct ProfileSettings: View {
                 catch { note = error.localizedDescription }
             }
             avatarPick = nil; bannerPick = nil
-        }
-    }
-}
-
-struct WalletPage: View {
-    @State private var mine: J = [:]
-    @State private var coins: [J] = []
-    var body: some View {
-        SubPage(title: "Кошелёк Искры") {
-            VStack(spacing: 6) {
-                Text("Баланс").foregroundColor(Pal.onVariant)
-                Text(String(format: "%.2f ISK", mine.d("balance"))).font(.system(size: 40, weight: .bold)).foregroundColor(Pal.onSurface)
-            }.frame(maxWidth: .infinity).padding(.vertical, 26).card(RoundedRectangle(cornerRadius: 28, style: .continuous)).padding(.horizontal, 14)
-            SectionLabel("Монеты сообщества")
-            SectionCard {
-                if coins.isEmpty { Text("Монет пока нет").foregroundColor(Pal.onVariant).padding(18) }
-                ForEach(coins.map(Box.init)) { c in
-                    HStack(spacing: 14) {
-                        Text(String(c.j.s("symbol").prefix(2))).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
-                            .frame(width: 46, height: 46).background(Color(hex: c.j.s("color").isEmpty ? "6D4FE0" : c.j.s("color"))).clipShape(Circle())
-                        VStack(alignment: .leading) { Text(c.j.s("name")).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface); Text(c.j.s("symbol")).font(.system(size: 14)).foregroundColor(Pal.onVariant) }
-                        Spacer()
-                        Text(String(format: "%.4g ISK", c.j.d("price"))).font(.system(size: 16, weight: .semibold)).foregroundColor(Pal.onSurface)
-                    }.padding(.horizontal, 16).padding(.vertical, 10)
-                }
-            }
-        }
-        .task {
-            if let m = try? await API.get("/api/mining") { mine = m }
-            if let c = try? await API.get("/api/coins") { coins = c.a("coins") }
         }
     }
 }

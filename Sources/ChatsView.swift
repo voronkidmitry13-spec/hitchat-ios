@@ -10,6 +10,7 @@ struct ChatsView: View {
     @State private var remote: J = [:]
     @State private var sheet: NewKind? = nil
     @State private var confirm: (String, String)? = nil
+    @State private var didHide = false
 
     private var customFolders: [J] { st.folders.filter { $0.s("id").hasPrefix("f_") && !$0.b("hidden") } }
 
@@ -41,31 +42,36 @@ struct ChatsView: View {
                         }.buttonStyle(.plain)
                     }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
 
-                    HStack(spacing: 12) {
-                        Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .medium)).foregroundColor(Pal.onSurface)
-                        TextField("Поиск людей, чатов и сообщений", text: $q).font(.system(size: 17)).accessibilityIdentifier("search")
-                        if !q.isEmpty { Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Pal.onVariant) } }
-                    }
-                    .padding(.horizontal, 18).frame(height: 54).glass(Capsule())
-                    .padding(.horizontal, 16).padding(.bottom, 8)
-
-                    if q.isEmpty { StoriesBar() }
-                    folderBar
-
                     if st.chats.isEmpty && !Store.demo {
                         Spacer(); ProgressView(); Spacer()
                     } else {
-                        ScrollView {
-                            LazyVStack(spacing: 0) {
-                                ForEach(list) { c in
-                                    Button { openChat(c.j) } label: { ChatRow(c: c.j) }.buttonStyle(.plain)
-                                        .contextMenu { chatMenu(c.j) }
+                        GeometryReader { geo in
+                            ScrollViewReader { proxy in
+                                ScrollView {
+                                    VStack(spacing: 0) {
+                                        // stories and the search field sit above the list: hidden by default, a pull down shows them (like Telegram)
+                                        if q.isEmpty { StoriesBar() }
+                                        searchField
+                                        Color.clear.frame(height: 1).id("chatsTop")
+                                        folderBar
+                                        LazyVStack(spacing: 0) {
+                                            ForEach(list) { c in
+                                                Button { openChat(c.j) } label: { ChatRow(c: c.j) }.buttonStyle(.plain)
+                                                    .contextMenu { chatMenu(c.j) }
+                                            }
+                                            if q.count >= 2 { remoteResults }
+                                            if list.isEmpty && q.isEmpty { Text("Здесь пусто").foregroundColor(Pal.onVariant).padding(.top, 60) }
+                                        }
+                                        Color.clear.frame(height: barInset + 20)
+                                    }
+                                    .frame(minHeight: geo.size.height + 170, alignment: .top)
                                 }
-                                if q.count >= 2 { remoteResults }
-                                if list.isEmpty && q.isEmpty { Text("Здесь пусто").foregroundColor(Pal.onVariant).padding(.top, 60) }
-                            }.padding(.bottom, barInset + 20)
+                                .refreshable { await st.refresh(); await st.loadStories() }
+                                .onAppear { hideTop(proxy) }
+                                .onChange(of: st.chats.count) { _ in if !didHide { hideTop(proxy) } }
+                                .onChange(of: folder) { _ in withAnimation { proxy.scrollTo("chatsTop", anchor: .top) } }
+                            }
                         }
-                        .refreshable { await st.refresh(); await st.loadStories() }
                     }
                 }
 
@@ -88,6 +94,22 @@ struct ChatsView: View {
                 Button(confirm?.0 == "delete" ? "Удалить" : "Очистить", role: .destructive) { if let c = confirm { act(c.1, c.0) } }
             }
         }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .medium)).foregroundColor(Pal.onSurface)
+            TextField("Поиск людей, чатов и сообщений", text: $q).font(.system(size: 17)).accessibilityIdentifier("search")
+            if !q.isEmpty { Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Pal.onVariant) } }
+        }
+        .padding(.horizontal, 18).frame(height: 54).glass(Capsule())
+        .padding(.horizontal, 16).padding(.bottom, 8)
+    }
+
+    private func hideTop(_ proxy: ScrollViewProxy) {
+        guard !st.chats.isEmpty else { return }
+        didHide = true
+        DispatchQueue.main.async { proxy.scrollTo("chatsTop", anchor: .top) }
     }
 
     @ViewBuilder private var folderBar: some View {

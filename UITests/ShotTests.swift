@@ -25,6 +25,7 @@ final class ShotTests: XCTestCase {
         func tab(_ i: Int) { let b = app.buttons["tab\(i)"]; XCTAssertTrue(b.waitForExistence(timeout: 8), "tab \(i)"); b.tap(); sleep(1) }
 
         sleep(3); shot("01-chats")
+        app.swipeDown(); sleep(1)
         let story = app.buttons["story-Алиса"]
         if story.waitForExistence(timeout: 5) { story.tap(); sleep(2); shot("02-story"); let x = app.buttons["story-close"]; if x.waitForExistence(timeout: 3) { x.tap(); sleep(1) } }
         let chat = app.staticTexts["Алиса (прошитая)"]

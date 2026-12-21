@@ -43,7 +43,9 @@ struct ProfileScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         .sheet(item: $sheet) { s in sheetView(s) }
         .fullScreenCover(item: $storyStart) { v in StoryViewer(groups: myGroups, startGroup: v.group) }
-        .fullScreenCover(item: Binding(get: { shown.map { StrBox(id: $0) } }, set: { if $0 == nil { shown = nil } })) { b in ImageViewer(url: b.id) { shown = nil } }
+        .fullScreenCover(item: Binding(get: { shown.map { StrBox(id: $0) } }, set: { if $0 == nil { shown = nil } })) { b in
+            MediaViewer(items: content.a("media").map { MediaItem(url: $0.s("url"), video: isVideoURL($0.s("url"))) }, index: max(0, content.a("media").firstIndex { $0.s("url") == b.id } ?? 0))
+        }
         .task { await load() }
     }
 
@@ -85,7 +87,6 @@ struct ProfileScreen: View {
             if own {
                 tile("pencil", "Изменить") { sheet = .edit }
                 tile("diamond.fill", "Кошелёк") { sheet = .wallet }
-                tile("chart.line.uptrend.xyaxis", "Монеты") { sheet = .coins }
                 tile("hammer.fill", "Майнинг") { sheet = .mining }
             } else {
                 tile("bubble.left.fill", "Сообщение") { message() }
@@ -164,15 +165,7 @@ struct ProfileScreen: View {
         }
     }
 
-    private func giftCell(_ g: J) -> some View {
-        VStack(spacing: 4) {
-            Group {
-                if !g.s("modelImg").isEmpty, let url = API.url(g.s("modelImg")) { AsyncImage(url: url) { i in i.resizable().scaledToFit() } placeholder: { Color.clear } }
-                else { Text(g.s("modelEmoji").isEmpty ? "🎁" : g.s("modelEmoji")).font(.system(size: 40)) }
-            }.frame(height: 64)
-            Text(g.s("name")).font(.system(size: 12, weight: .semibold)).foregroundColor(Pal.onSurface).lineLimit(1)
-        }.frame(maxWidth: .infinity).padding(10).card(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
+    private func giftCell(_ g: J) -> some View { GiftCard(g: g) }
 
     @ViewBuilder private func fileRow(_ f: J) -> some View {
         if let url = API.url(f.s("url")) {

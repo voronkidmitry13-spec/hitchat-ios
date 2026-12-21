@@ -102,14 +102,7 @@ struct WallView: View {
                 VStack(alignment: .leading) { Text(au.s("name")).font(.headline); Text(ago(p.s("createdAt"))).font(.caption).foregroundColor(.secondary) }
             }
             if !p.s("text").isEmpty { Text(p.s("text")) }
-            ForEach(p.a("media").map(Box.init2)) { m in
-                if m.j.s("type") == "video" {
-                    VideoLink(url: m.j.s("url"))
-                } else {
-                    AsyncImage(url: API.url(m.j.s("url"))) { i in i.resizable().scaledToFit() } placeholder: { ProgressView().frame(height: 120) }
-                        .cornerRadius(14)
-                }
-            }
+            if !p.a("media").isEmpty { MediaCarousel(media: p.a("media")) }
             HStack(spacing: 18) {
                 Button { like("posts", id) } label: { Label("\(p.i("likes"))", systemImage: p.b("liked") ? "heart.fill" : "heart") }
                 Button {

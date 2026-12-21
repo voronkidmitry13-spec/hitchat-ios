@@ -310,6 +310,7 @@ struct StickerPanel: View {
     @State private var recent: [String] = (UserDefaults.standard.string(forKey: "recentEmoji") ?? "").split(separator: " ").map(String.init)
 
     private var stickerPacks: [J] { packs.filter { $0.s("kind") == "sticker" } }
+    private var emojiPacks: [J] { packs.filter { $0.s("kind") == "emoji" } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -318,6 +319,9 @@ struct StickerPanel: View {
                     chip(isOn: sel == 0) { sel = 0 } label: { Image(systemName: "face.smiling").font(.system(size: 22)) }
                     ForEach(Array(stickerPacks.enumerated()), id: \.offset) { i, p in
                         chip(isOn: sel == i + 1) { sel = i + 1 } label: { packThumb(p) }.accessibilityIdentifier("pack-\(i)")
+                    }
+                    ForEach(Array(emojiPacks.enumerated()), id: \.offset) { i, p in
+                        chip(isOn: sel == 100 + i) { sel = 100 + i } label: { packThumb(p) }
                     }
                     chip(isOn: sel == -1) { sel = -1 } label: { Image(systemName: "plus.circle").font(.system(size: 22)) }
                 }.padding(.horizontal, 10).padding(.vertical, 8)
@@ -350,7 +354,21 @@ struct StickerPanel: View {
             }
         } else if sel == -1 {
             storeView
-        } else if sel - 1 < stickerPacks.count {
+        } else if sel >= 100, sel - 100 < emojiPacks.count {
+            let p = emojiPacks[sel - 100]
+            ScrollView {
+                VStack(spacing: 0) {
+                    Text(p.s("title")).font(.system(size: 14, weight: .bold)).foregroundColor(Pal.onVariant).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 8)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 8) {
+                        ForEach(p.a("items").map(Box.init)) { it in
+                            Button { onEmoji(":ce-\(it.id):") } label: {
+                                AsyncImage(url: API.url(it.j.s("url"))) { i in i.resizable().scaledToFit() } placeholder: { Text(it.j.s("emoji")) }.frame(width: 44, height: 44)
+                            }.buttonStyle(.plain)
+                        }
+                    }.padding(10)
+                }
+            }
+        } else if sel >= 1, sel - 1 < stickerPacks.count {
             let p = stickerPacks[sel - 1]
             ScrollView {
                 VStack(spacing: 0) {

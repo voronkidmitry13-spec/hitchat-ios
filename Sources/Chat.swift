@@ -81,7 +81,8 @@ struct ChatView: View {
     @State private var typing = false
     @State private var searching = false
     @State private var find = ""
-    @State private var viewer: String? = nil
+    @State private var mediaStart: MediaStart? = nil
+    @State private var fileOpen: J? = nil
     @State private var note = ""
     @State private var locator = OneShotLocation()
     @StateObject private var rec = Recorder()
@@ -126,7 +127,8 @@ struct ChatView: View {
         }
         .sheet(isPresented: $info) { NavigationStack { ChatInfoView(chat: cur) }.environmentObject(st) }
         .sheet(item: Binding(get: { forwardMsg.map { Box(j: $0) } }, set: { if $0 == nil { forwardMsg = nil } })) { b in ForwardSheet(msg: b.j, fromChat: cur) }
-        .fullScreenCover(item: Binding(get: { viewer.map { StrBox(id: $0) } }, set: { if $0 == nil { viewer = nil } })) { b in ImageViewer(url: b.id) { viewer = nil } }
+        .fullScreenCover(item: $mediaStart) { s in MediaViewer(items: s.items, index: s.index) }
+        .sheet(item: Binding(get: { fileOpen.map { Box(j: $0) } }, set: { if $0 == nil { fileOpen = nil } })) { b in FileViewer(url: b.j.s("url"), name: b.j.s("name")) }
         .onChange(of: focus) { f in if f { panel = nil } }
         .onChange(of: text) { _ in typingPing() }
         .task { await watch() }
@@ -212,10 +214,23 @@ struct ChatView: View {
         }
     }
 
+    private func openMedia(_ u: String) {
+        var items: [MediaItem] = []
+        for m in all { if let a = m["attachment"] as? J { let x = a.s("url"); if isVideoURL(x) || a.s("type").hasPrefix("video") { items.append(MediaItem(url: x, video: true)) } else if isImageURL(x) || a.s("type").hasPrefix("image") { items.append(MediaItem(url: x, video: false)) } } }
+        mediaStart = MediaStart(items: items.isEmpty ? [MediaItem(url: u, video: false)] : items, index: items.firstIndex { $0.url == u } ?? 0)
+    }
+
+    private func botButton(_ label: String, _ data: String) {
+        if data == "__app__" { if let b = cur.a("participants").first(where: { $0.b("bot") }) { MiniAppManager.shared.open(botId: b.s("id")) } }
+        else if data.hasPrefix("__url__") { if let u = URL(string: String(data.dropFirst(7))) { UIApplication.shared.open(u) } }
+        else { send(["text": data]) }
+    }
+
     private func bubble(_ m: J) -> some View {
         let mine = m.s("from") == meId
         return Bubble(m: m, mine: mine, all: all, meId: meId,
-                      react: { e in react(m, e) }, vote: { i in vote(m, i) }, check: { i in check(m, i) }, open: { u in viewer = u })
+                      react: { e in react(m, e) }, vote: { i in vote(m, i) }, check: { i in check(m, i) }, open: { u in openMedia(u) }, openFile: { a in fileOpen = a },
+                      onButton: { label, data in botButton(label, data) })
             .swipeToReply { reply = m; editing = nil; focus = true }
             .contextMenu { menu(m, mine) }
     }
@@ -433,12 +448,16 @@ struct Bubble: View {
     var vote: (Int) -> Void = { _ in }
     var check: (Int) -> Void = { _ in }
     var open: (String) -> Void = { _ in }
+    var openFile: (J) -> Void = { _ in }
+    var onButton: (String, String) -> Void = { _, _ in }
 
     private var fg: Color { mine ? Pal.onPrimary : Pal.onSurface }
     private var sub: Color { mine ? Pal.onPrimary.opacity(0.75) : Pal.onVariant }
 
     var body: some View {
-        if let s = m["sticker"] as? J { stickerBody(s) } else { regularBody }
+        if let s = m["sticker"] as? J { stickerBody(s) }
+        else if m["attachment"] == nil && m["poll"] == nil && m["list"] == nil && m["geo"] == nil && m["call"] == nil && m["replyTo"] == nil && m["buttons"] == nil && (1...3).contains(emojiOnlyCount(m.s("text"), ce: m.o("ce"))) { bigEmojiBody }
+        else { regularBody }
     }
 
     private func stickerBody(_ s: J) -> some View {
@@ -446,8 +465,20 @@ struct Bubble: View {
             if mine { Spacer(minLength: 56) }
             VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
                 if !s.s("url").isEmpty && s.s("url") != "null", let u = API.url(s.s("url")) {
-                    AsyncImage(url: u) { i in i.resizable().scaledToFit() } placeholder: { ProgressView() }.frame(width: 150, height: 150)
+                    AnimatedImage(url: u).frame(width: 160, height: 160)
                 } else { Text(s.s("e").isEmpty ? s.s("emoji") : s.s("e")).font(.system(size: 96)) }
+                Text(clock(m.s("createdAt"))).font(.system(size: 11)).foregroundColor(Pal.onVariant).padding(.horizontal, 8).padding(.vertical, 2).glass(Capsule())
+            }
+            if !mine { Spacer(minLength: 56) }
+        }
+    }
+
+    private var bigEmojiBody: some View {
+        let n = emojiOnlyCount(m.s("text"), ce: m.o("ce"))
+        return HStack {
+            if mine { Spacer(minLength: 56) }
+            VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
+                MessageText(text: m.s("text").trimmingCharacters(in: .whitespacesAndNewlines), ce: m.o("ce"), size: n == 1 ? 76 : n == 2 ? 58 : 46)
                 Text(clock(m.s("createdAt"))).font(.system(size: 11)).foregroundColor(Pal.onVariant).padding(.horizontal, 8).padding(.vertical, 2).glass(Capsule())
             }
             if !mine { Spacer(minLength: 56) }
@@ -465,7 +496,8 @@ struct Bubble: View {
                 if let p = m["poll"] as? J { pollView(p) }
                 if let l = m["list"] as? J { listView(l) }
                 if let g = m["geo"] as? J { geoView(g) }
-                if !m.s("text").isEmpty && m["call"] == nil { Text(linkified(m.s("text"))).font(.system(size: 18)).tint(mine ? .white : Pal.primary) }
+                if !m.s("text").isEmpty && m["call"] == nil { MessageText(text: m.s("text"), ce: m.o("ce"), size: 18, tint: mine ? .white : Pal.primary) }
+                botButtons
                 reactions
                 HStack(spacing: 4) {
                     Spacer(minLength: 0)
@@ -504,12 +536,17 @@ struct Bubble: View {
                     AsyncImage(url: API.url(u)) { i in i.resizable().scaledToFit() } placeholder: { ProgressView().frame(width: 120, height: 120) }
                         .frame(maxWidth: 250).clipShape(RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(.plain)
-            } else if t.hasPrefix("video") || u.range(of: "\\.(mp4|mov|m4v|webm)$", options: [.regularExpression, .caseInsensitive]) != nil {
-                if let url = API.url(u) { VideoPlayer(player: AVPlayer(url: url)).frame(width: 250, height: 180).clipShape(RoundedRectangle(cornerRadius: 14)) }
+            } else if t.hasPrefix("video") || isVideoURL(u) {
+                Button { open(u) } label: {
+                    ZStack {
+                        VideoThumb(url: u).frame(width: 250, height: 180).clipShape(RoundedRectangle(cornerRadius: 14))
+                        Image(systemName: "play.circle.fill").font(.system(size: 46)).foregroundColor(.white.opacity(0.92)).shadow(radius: 4)
+                    }
+                }.buttonStyle(.plain)
             } else if t.hasPrefix("audio") || u.range(of: "\\.(m4a|mp3|ogg|wav|aac|flac|opus)$", options: [.regularExpression, .caseInsensitive]) != nil {
                 AudioBubble(url: u, title: a.b("voice") ? "Голосовое сообщение" : (a.s("title").isEmpty ? n : a.s("title")), mine: mine)
-            } else if let url = API.url(u) {
-                Link(destination: url) {
+            } else if API.url(u) != nil {
+                Button { openFile(a) } label: {
                     HStack(spacing: 12) {
                         Image(systemName: fileIcon(n.isEmpty ? u : n)).font(.system(size: 22)).foregroundColor(mine ? Pal.primary : Pal.onPrimary)
                             .frame(width: 46, height: 46).background(mine ? Pal.onPrimary : Pal.primary).clipShape(Circle())
@@ -539,6 +576,20 @@ struct Bubble: View {
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private var botButtons: some View {
+        let bs = m.a("buttons")
+        if !bs.isEmpty {
+            VStack(spacing: 6) {
+                ForEach(Array(bs.enumerated()), id: \.offset) { _, b in
+                    Button { onButton(b.s("text"), b.s("data")) } label: {
+                        Text(b.s("text")).font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 38)
+                            .background(mine ? Color.white.opacity(0.22) : Pal.primaryContainer).foregroundColor(mine ? .white : Pal.onPrimaryContainer).clipShape(RoundedRectangle(cornerRadius: 12))
+                    }.buttonStyle(.plain)
+                }
+            }.frame(minWidth: 220)
         }
     }
 
@@ -762,12 +813,6 @@ struct SendMoneySheet: View {
         }
     }
 }
-
-let emojiSets: [(String, [String])] = [
-    ("Смайлы", ["😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "🙂", "😉", "😊", "😇", "🥰", "😍", "🤩", "😘", "😋", "😛", "😜", "🤪", "🤔", "🤨", "😐", "😶", "🙄", "😏", "😴", "😎", "🤓", "😢", "😭", "😤", "😡", "🤯", "😱", "🥳", "🥺", "😬", "🤗", "🤫"]),
-    ("Жесты", ["👍", "👎", "👌", "✌️", "🤞", "🤟", "🤘", "👏", "🙌", "🙏", "💪", "👋", "🤝", "☝️", "👀", "🫡", "🤌", "✊", "👊", "🫶"]),
-    ("Символы", ["❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "💔", "💯", "🔥", "✨", "⭐", "🎉", "🎁", "💡", "✅", "❌", "⚡", "💎", "🚀", "🌈", "☀️", "🌙"])
-]
 
 struct EmojiPanel: View {
     var pick: (String) -> Void
