@@ -111,6 +111,7 @@ struct MainShell: View {
     @EnvironmentObject var st: Store
     @EnvironmentObject var player: TrackPlayer
     @State private var fullPlayer = false
+    @ObservedObject private var call = CallManager.shared
     private var tab: Int { st.tab }
 
     var body: some View {
@@ -134,5 +135,22 @@ struct MainShell: View {
         }
         .background(PageBackground())
         .sheet(isPresented: $fullPlayer) { FullPlayerView().environmentObject(player) }
+        .fullScreenCover(isPresented: Binding(get: { call.phase != .idle }, set: { _ in })) { CallView(call: call) }
+        .overlay(alignment: .top) {
+            if !call.notice.isEmpty {
+                Text(call.notice).font(.system(size: 15, weight: .semibold)).foregroundColor(Pal.onSurface).padding(.horizontal, 18).padding(.vertical, 10).glass(Capsule()).padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: call.notice) { try? await Task.sleep(nanoseconds: 3_000_000_000); call.notice = "" }
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: call.notice)
+        .task {
+            if !Store.demo { call.startPolling() }
+            else if ProcessInfo.processInfo.arguments.contains("-democall") {
+                call.peer = ["id": "u1", "name": "Алиса", "avatar": "", "color": "#C2185B"]
+                call.video = true; call.status = "Входящий видеозвонок"; call.phase = .incoming
+            }
+        }
+        .onDisappear { call.stopPolling() }
     }
 }

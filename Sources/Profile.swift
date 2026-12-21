@@ -89,6 +89,8 @@ struct ProfileScreen: View {
                 tile("hammer.fill", "Майнинг") { sheet = .mining }
             } else {
                 tile("bubble.left.fill", "Сообщение") { message() }
+                tile("phone.fill", "Звонок") { call(video: false) }
+                tile("video.fill", "Видео") { call(video: true) }
                 tile(isContact ? "person.badge.minus" : "person.badge.plus", isContact ? "Убрать" : "В друзья", tint: isContact ? Pal.error : nil) { toggleContact() }
             }
         }.padding(.horizontal, 17)
@@ -244,6 +246,15 @@ struct ProfileScreen: View {
     private func message() {
         Task {
             if (try? await API.post("/api/chats", ["userId": id])) != nil { await st.refresh(); st.tab = 0; dismiss() }
+        }
+    }
+
+    private func call(video: Bool) {
+        Task {
+            if let d = try? await API.post("/api/chats", ["userId": id]) {
+                let cid = d.o("chat")?.s("id") ?? d.s("id")
+                if !cid.isEmpty { CallManager.shared.start(chatId: cid, video: video) }
+            }
         }
     }
 

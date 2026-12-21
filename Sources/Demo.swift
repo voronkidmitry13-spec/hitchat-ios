@@ -49,4 +49,9 @@ enum Demo {
         "miners": [["id": "m1", "level": 1, "rate": 5, "tap": 0.002778, "upCost": 150] as J, ["id": "m2", "level": 2, "rate": 7, "tap": 0.004, "upCost": 300] as J] as [J],
         "minerPrice": 400, "maxMiners": 25, "maxLevel": 10, "balance": 1000.0
     ]
+
+    static let stickerPacks: [J] = [
+        ["id": "builtin-classic", "title": "Классика hitchat", "kind": "sticker", "installed": true,
+         "items": ["🐸", "🦊", "🐼", "🦄", "🐙", "🦖", "🐳", "🐯", "🐵", "🐧", "🦉", "🐰"].enumerated().map { ["id": "b\($0.offset)", "e": $0.element] as J }]
+    ]
 }

@@ -8,12 +8,18 @@ settings:
     SWIFT_VERSION: "5.9"
     MARKETING_VERSION: "1.1.0"
     CURRENT_PROJECT_VERSION: "1"
+packages:
+  WebRTC:
+    url: https://github.com/stasel/WebRTC
+    exactVersion: 125.0.0
 targets:
   Hitchat:
     type: application
     platform: iOS
     sources:
       - Sources
+    dependencies:
+      - package: WebRTC
     info:
       path: Sources/Info.plist
       properties:
@@ -23,6 +29,7 @@ targets:
         NSPhotoLibraryUsageDescription: Чтобы прикреплять фото и видео к записям
         NSMicrophoneUsageDescription: Для голосовых сообщений и звонков
         NSCameraUsageDescription: Для фото и видеозвонков
+        NSLocationWhenInUseUsageDescription: Чтобы отправлять ваше местоположение в чат
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:

@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import Photos
 import AVFoundation
 import AVKit
 import CoreLocation
@@ -71,20 +72,16 @@ struct ChatView: View {
     @State private var sending = false
     @State private var reply: J? = nil
     @State private var editing: J? = nil
-    @State private var photos = false
-    @State private var pick: PhotosPickerItem? = nil
-    @State private var files = false
-    @State private var attach = false
-    @State private var emoji = false
-    @State private var poll = false
-    @State private var list = false
+    @State private var panel: ChatPanel? = nil
+    @State private var importer = false
+    @State private var importAudio = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var info = false
     @State private var forwardMsg: J? = nil
     @State private var typing = false
     @State private var searching = false
     @State private var find = ""
     @State private var viewer: String? = nil
-    @State private var moneySheet = false
     @State private var note = ""
     @State private var locator = OneShotLocation()
     @StateObject private var rec = Recorder()
@@ -124,26 +121,13 @@ struct ChatView: View {
         }
         .background(PageBackground())
         .toolbar(.hidden, for: .navigationBar)
-        .photosPicker(isPresented: $photos, selection: $pick, matching: .any(of: [.images, .videos]))
-        .fileImporter(isPresented: $files, allowedContentTypes: [.item]) { r in
-            if case .success(let u) = r { sendFile(u) }
+        .fileImporter(isPresented: $importer, allowedContentTypes: [importAudio ? .audio : .item], allowsMultipleSelection: true) { r in
+            if case .success(let urls) = r { for u in urls { sendFile(u) } }
         }
-        .confirmationDialog("Прикрепить", isPresented: $attach, titleVisibility: .hidden) {
-            Button("Фото или видео") { photos = true }
-            Button("Файл") { files = true }
-            Button("Опрос") { poll = true }
-            Button("Список дел") { list = true }
-            Button("Геопозиция") { sendGeo() }
-            if cur.s("type") == "private" { Button("Перевод Искр") { moneySheet = true } }
-        }
-        .sheet(isPresented: $emoji) { EmojiPanel { e in text += e }.presentationDetents([.medium]) }
-        .sheet(isPresented: $poll) { PollSheet { p in send(["poll": p]) } }
-        .sheet(isPresented: $list) { ListSheet { l in send(["list": l]) } }
         .sheet(isPresented: $info) { NavigationStack { ChatInfoView(chat: cur) }.environmentObject(st) }
-        .sheet(isPresented: $moneySheet) { SendMoneySheet(chatId: id) }
         .sheet(item: Binding(get: { forwardMsg.map { Box(j: $0) } }, set: { if $0 == nil { forwardMsg = nil } })) { b in ForwardSheet(msg: b.j, fromChat: cur) }
         .fullScreenCover(item: Binding(get: { viewer.map { StrBox(id: $0) } }, set: { if $0 == nil { viewer = nil } })) { b in ImageViewer(url: b.id) { viewer = nil } }
-        .onChange(of: pick) { it in loadPick(it) }
+        .onChange(of: focus) { f in if f { panel = nil } }
         .onChange(of: text) { _ in typingPing() }
         .task { await watch() }
         .onAppear { st.depth += 1 }
@@ -166,6 +150,10 @@ struct ChatView: View {
                 .padding(.horizontal, 8).padding(.vertical, 5).glass(Capsule())
             }.buttonStyle(.plain)
             Menu {
+                if cur.s("type") == "private" {
+                    Button { CallManager.shared.start(chatId: id, video: false) } label: { Label("Позвонить", systemImage: "phone") }
+                    Button { CallManager.shared.start(chatId: id, video: true) } label: { Label("Видеозвонок", systemImage: "video") }
+                }
                 Button { info = true } label: { Label("Информация", systemImage: "info.circle") }
                 Button { withAnimation { searching.toggle(); if !searching { find = "" } } } label: { Label("Поиск по чату", systemImage: "magnifyingglass") }
                 Button { chatAct("pin") } label: { Label(cur.b("pinned") ? "Открепить" : "Закрепить", systemImage: "pin") }
@@ -241,6 +229,29 @@ struct ChatView: View {
     }
 
     // MARK: composer
+    private func togglePanel(_ p: ChatPanel) {
+        if panel == p { panel = nil; focus = true } else { focus = false; withAnimation(.easeOut(duration: 0.2)) { panel = p } }
+    }
+
+    @ViewBuilder private var panelView: some View {
+        if let p = panel {
+            Group {
+                if p == .attach {
+                    AttachPanel(canMoney: cur.s("type") == "private",
+                                onAssets: { sendAssets($0) },
+                                onPickFile: { importAudio = false; importer = true },
+                                onPickAudio: { importAudio = true; importer = true },
+                                onGeo: { lat, lon, label in panel = nil; send(["geo": ["lat": lat, "lon": lon, "label": label] as J]) },
+                                onPoll: { j in panel = nil; send(["poll": j]) },
+                                onList: { j in panel = nil; send(["list": j]) },
+                                onMoney: { amt in panel = nil; sendMoney(amt) })
+                } else {
+                    StickerPanel(onEmoji: { e in text += e }, onSticker: { pack, sid in send(["sticker": ["pack": pack, "id": sid] as J]) })
+                }
+            }.padding(.horizontal, 8).padding(.bottom, 6).transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
     private var composer: some View {
         VStack(spacing: 0) {
             if let r = reply { banner("Ответ", (r.s("text").isEmpty ? "Вложение" : r.s("text")), "arrowshape.turn.up.left") { reply = nil } }
@@ -256,12 +267,12 @@ struct ChatView: View {
                 }.padding(.horizontal, 16).padding(.vertical, 10)
             } else {
                 HStack(alignment: .bottom, spacing: 8) {
-                    Button { attach = true } label: {
+                    Button { togglePanel(.attach) } label: {
                         Image(systemName: "paperclip").font(.system(size: 21, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer)
                             .frame(width: 52, height: 52).glass(Circle())
                     }.accessibilityIdentifier("attach")
                     HStack(alignment: .bottom, spacing: 8) {
-                        Button { emoji = true } label: { Image(systemName: "face.smiling.inverse").font(.system(size: 24)).foregroundColor(Pal.onSurface) }.padding(.bottom, 14)
+                        Button { togglePanel(.emoji) } label: { Image(systemName: panel == .emoji ? "keyboard" : "face.smiling.inverse").font(.system(size: 24)).foregroundColor(Pal.onSurface) }.padding(.bottom, 14).accessibilityIdentifier("emoji-btn")
                         TextField("Сообщение", text: $text, axis: .vertical).lineLimit(1...5).focused($focus)
                             .font(.system(size: 18)).padding(.vertical, 14)
                         if canSend {
@@ -274,6 +285,7 @@ struct ChatView: View {
                     .padding(.horizontal, 14).glass(RoundedRectangle(cornerRadius: 26, style: .continuous))
                 }.padding(.horizontal, 10).padding(.vertical, 8)
             }
+            panelView
         }
     }
 
@@ -314,6 +326,21 @@ struct ChatView: View {
             catch { note = error.localizedDescription; if let r = restore { text = r } }
             sending = false
         }
+    }
+
+    private func sendAssets(_ list: [PHAsset]) {
+        panel = nil; sending = true; note = ""
+        Task {
+            for a in list {
+                do { let (n, d) = try await exportAsset(a); let att = try await API.uploadAtt(name: n, data: d); send(["attachment": att]) }
+                catch { note = error.localizedDescription }
+            }
+            sending = false
+        }
+    }
+
+    private func sendMoney(_ amount: Double) {
+        Task { do { _ = try await API.post("/api/wallet/send", ["chatId": id, "amount": amount]); await st.refresh() } catch { note = error.localizedDescription } }
     }
 
     private func loadPick(_ it: PhotosPickerItem?) {
@@ -388,6 +415,8 @@ struct ChatView: View {
     }
 }
 
+enum ChatPanel { case attach, emoji }
+
 struct MsgRow: Identifiable { let id: String; let day: String?; let msg: J? }
 struct StrBox: Identifiable { let id: String }
 
@@ -417,6 +446,23 @@ struct Bubble: View {
     private var sub: Color { mine ? Pal.onPrimary.opacity(0.75) : Pal.onVariant }
 
     var body: some View {
+        if let s = m["sticker"] as? J { stickerBody(s) } else { regularBody }
+    }
+
+    private func stickerBody(_ s: J) -> some View {
+        HStack {
+            if mine { Spacer(minLength: 56) }
+            VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
+                if !s.s("url").isEmpty && s.s("url") != "null", let u = API.url(s.s("url")) {
+                    AsyncImage(url: u) { i in i.resizable().scaledToFit() } placeholder: { ProgressView() }.frame(width: 150, height: 150)
+                } else { Text(s.s("e").isEmpty ? s.s("emoji") : s.s("e")).font(.system(size: 96)) }
+                Text(clock(m.s("createdAt"))).font(.system(size: 11)).foregroundColor(Pal.onVariant).padding(.horizontal, 8).padding(.vertical, 2).glass(Capsule())
+            }
+            if !mine { Spacer(minLength: 56) }
+        }
+    }
+
+    private var regularBody: some View {
         HStack(alignment: .bottom) {
             if mine { Spacer(minLength: 56) }
             VStack(alignment: .leading, spacing: 5) {

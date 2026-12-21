@@ -288,6 +288,7 @@ struct ChatRow: View {
         guard let m = c.o("lastMessage") else { return "Нет сообщений" }
         let t = m.s("text")
         if !t.isEmpty { return t }
+        if m["sticker"] is J { return "Стикер" }
         if m["poll"] is J { return "Опрос" }
         if m["geo"] is J { return "Геопозиция" }
         if m["list"] is J { return "Список" }
@@ -315,15 +316,16 @@ struct CallsView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(calls.map(Box.init)) { c in
-                            HStack(spacing: 14) {
-                                Image(systemName: c.j.b("video") ? "video.fill" : "phone.fill").foregroundColor(Pal.onPrimaryContainer)
+                            Button { if !c.j.s("chatId").isEmpty { CallManager.shared.start(chatId: c.j.s("chatId"), video: c.j.s("mode") == "video") } } label: { HStack(spacing: 14) {
+                                Image(systemName: c.j.s("mode") == "video" ? "video.fill" : "phone.fill").foregroundColor(Pal.onPrimaryContainer)
                                     .frame(width: 48, height: 48).background(Pal.primaryContainer).clipShape(Circle())
                                 VStack(alignment: .leading) {
                                     Text(c.j.s("title").isEmpty ? (c.j.o("peer")?.s("name") ?? "Звонок") : c.j.s("title")).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
                                     Text(ago(c.j.s("createdAt"))).font(.system(size: 14)).foregroundColor(Pal.onVariant)
                                 }
                                 Spacer()
-                            }.padding(.horizontal, 16).padding(.vertical, 8)
+                                Image(systemName: "phone.arrow.up.right").foregroundColor(Pal.primary)
+                            }.padding(.horizontal, 16).padding(.vertical, 8) }.buttonStyle(.plain)
                         }
                     }
                 }
