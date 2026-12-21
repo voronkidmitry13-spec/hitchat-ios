@@ -295,6 +295,7 @@ struct NewChatSheet: View {
 }
 
 struct ChatRow: View {
+    @EnvironmentObject var st: Store
     let c: J
     var body: some View {
         HStack(spacing: 14) {

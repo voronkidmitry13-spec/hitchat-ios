@@ -63,13 +63,13 @@ struct BannerView: View {
     }
 
     @ViewBuilder private func media(_ url: URL, w: CGFloat) -> some View {
-        if isVideoURL(banner) { LoopingVideo(url: url).frame(width: w, height: height).clipped() }
+        if isVideoURL(banner) { BannerLoop(url: url).frame(width: w, height: height).clipped() }
         else { AsyncImage(url: url) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }.frame(width: w, height: height).clipped() }
     }
 }
 
 import AVFoundation
-struct LoopingVideo: UIViewRepresentable {
+struct BannerLoop: UIViewRepresentable {
     let url: URL
     func makeUIView(context: Context) -> LoopView { LoopView(url: url) }
     func updateUIView(_ v: LoopView, context: Context) {}
