@@ -35,6 +35,9 @@ final class ShotTests: XCTestCase {
         let coin = app.buttons["mine-tap"]
         if coin.waitForExistence(timeout: 5) { for _ in 0..<15 { coin.tap() }; sleep(1); shot("09-mining-after-taps") }
         XCTAssertTrue(app.state == .runningForeground, "app is still running after mining taps")
-        tab(5); sleep(1); shot("10-profile")
+        let backBtn = app.buttons["back"]
+        if backBtn.waitForExistence(timeout: 3) { backBtn.tap(); sleep(1) }
+        tab(5); sleep(2); shot("10-profile")
+        app.swipeUp(); sleep(1); shot("11-profile-tabs")
     }
 }

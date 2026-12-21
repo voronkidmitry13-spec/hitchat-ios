@@ -161,7 +161,7 @@ struct PageHeader: View {
     var back: (() -> Void)?
     var body: some View {
         HStack(spacing: 10) {
-            if let b = back { RoundIconButton(icon: "arrow.left", size: 46, action: b) }
+            if let b = back { RoundIconButton(icon: "arrow.left", size: 46, action: b).accessibilityIdentifier("back") }
             Text(title).font(.system(size: 20, weight: .bold)).foregroundColor(Pal.onSurface)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).frame(height: 46)
                 .glass(Capsule())
