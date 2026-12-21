@@ -343,18 +343,6 @@ struct ChatView: View {
         Task { do { _ = try await API.post("/api/wallet/send", ["chatId": id, "amount": amount]); await st.refresh() } catch { note = error.localizedDescription } }
     }
 
-    private func loadPick(_ it: PhotosPickerItem?) {
-        guard let it = it else { return }
-        Task {
-            sending = true
-            if let d = try? await it.loadTransferable(type: Data.self) {
-                let ext = it.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-                do { let att = try await API.uploadAtt(name: "media.\(ext)", data: d); send(["attachment": att]) } catch { note = error.localizedDescription }
-            }
-            pick = nil; sending = false
-        }
-    }
-
     private func sendFile(_ u: URL) {
         Task {
             let ok = u.startAccessingSecurityScopedResource(); defer { if ok { u.stopAccessingSecurityScopedResource() } }
