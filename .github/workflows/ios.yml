@@ -10,16 +10,23 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-      - name: App icon from the site logo
+      - name: Logo and app icon from the site
         run: |
-          D=Sources/Assets.xcassets/AppIcon.appiconset
-          mkdir -p $D
           curl -fsSL https://hitchat.fun/assets/hitchat-logo.png -o logo.png
-          sips -z 820 820 logo.png --out logo-s.png >/dev/null
-          sips -s format png -p 1024 1024 logo-s.png --out $D/icon.png >/dev/null
-          printf '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > $D/Contents.json
+          A=Sources/Assets.xcassets
+          mkdir -p $A/AppIcon.appiconset $A/Logo.imageset
+          swiftc -O tools_icon.swift -o mkicon
+          ./mkicon logo.png $A/AppIcon.appiconset/icon.png
+          printf '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > $A/AppIcon.appiconset/Contents.json
+          cp logo.png $A/Logo.imageset/logo.png
+          printf '{"images":[{"filename":"logo.png","idiom":"universal"}],"info":{"author":"xcode","version":1}}' > $A/Logo.imageset/Contents.json
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o xg.zip
+          unzip -q xg.zip
+          sudo cp -R xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+          sudo mkdir -p /usr/local/share && sudo cp -R xcodegen/share/xcodegen /usr/local/share/ || true
+          xcodegen --version
       - name: Generate project
         run: xcodegen generate
       - name: Build (no signing)

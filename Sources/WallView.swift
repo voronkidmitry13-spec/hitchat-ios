@@ -3,56 +3,9 @@ import PhotosUI
 import AVFoundation
 import UniformTypeIdentifiers
 
-@MainActor
-final class TrackPlayer: ObservableObject {
-    @Published var current: String?
-    @Published var playing = false
-    @Published var progress: Double = 0
-    private var player: AVPlayer?
-    private var timer: Timer?
-    var queue: [J] = []
-
-    func toggle(_ t: J) {
-        let id = t.s("id")
-        if current == id, let p = player {
-            if playing { p.pause(); playing = false } else { p.play(); playing = true }
-            return
-        }
-        guard let u = API.url(t.s("url")) else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
-        try? AVAudioSession.sharedInstance().setActive(true)
-        let item = AVPlayerItem(url: u)
-        player = AVPlayer(playerItem: item)
-        current = id; progress = 0; playing = true
-        NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.next() }
-        }
-        player?.play()
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let s = self, let p = s.player, let d = p.currentItem?.duration.seconds, d.isFinite, d > 0 else { return }
-                s.progress = p.currentTime().seconds / d
-            }
-        }
-    }
-
-    func seek(_ f: Double) {
-        guard let p = player, let d = p.currentItem?.duration.seconds, d.isFinite else { return }
-        p.seek(to: CMTime(seconds: d * f, preferredTimescale: 600))
-    }
-
-    func next() {
-        guard let i = queue.firstIndex(where: { $0.s("id") == current }), i + 1 < queue.count else { playing = false; return }
-        toggle(queue[i + 1])
-    }
-
-    func stop() { player?.pause(); player = nil; current = nil; playing = false; timer?.invalidate() }
-}
-
 struct WallView: View {
     @EnvironmentObject var st: Store
-    @StateObject private var tp = TrackPlayer()
+    @EnvironmentObject var tp: TrackPlayer
     @State private var tab = 0
     @State private var posts: [J] = []
     @State private var tracks: [J] = []
@@ -68,27 +21,35 @@ struct WallView: View {
             ZStack(alignment: .bottomTrailing) {
                 List {
                     if tab == 0 {
-                        ForEach(posts.map(Box.init)) { p in postCard(p.j).listRowSeparator(.hidden) }
+                        ForEach(posts.map(Box.init)) { p in postCard(p.j).listRowSeparator(.hidden).listRowBackground(Color.clear) }
                         if loaded[0] && posts.isEmpty { empty("Здесь пока пусто", "Напишите первую запись") }
                     } else {
-                        ForEach(tracks.map(Box.init)) { t in trackRow(t.j).listRowSeparator(.hidden) }
+                        ForEach(tracks.map(Box.init)) { t in trackRow(t.j).listRowSeparator(.hidden).listRowBackground(Color.clear) }
                         if loaded[1] && tracks.isEmpty { empty("Треков пока нет", "Загрузите первый трек") }
                     }
                 }
-                .listStyle(.plain)
+                .listStyle(.plain).scrollContentBackground(.hidden)
                 .refreshable { await load() }
                 Button { sheet = true } label: {
                     Image(systemName: "plus").font(.system(size: 26, weight: .semibold)).foregroundColor(.white)
-                        .frame(width: 60, height: 60).background(Color.brand).clipShape(RoundedRectangle(cornerRadius: 20))
+                        .frame(width: 60, height: 60).background(Pal.primary).clipShape(RoundedRectangle(cornerRadius: 20))
                         .shadow(radius: 6, y: 3)
-                }.padding(20)
+                }.padding(.trailing, 18).padding(.bottom, 8)
             }
-            .navigationTitle("Стена")
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Picker("", selection: $tab) { Text("Лента").tag(0); Text("Музыка").tag(1) }
-                        .pickerStyle(.segmented).frame(width: 220)
-                }
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                TabTitle(title: "Стена") {
+                    HStack(spacing: 0) {
+                        ForEach(0..<2, id: \.self) { i in
+                            Button { tab = i } label: {
+                                Text(i == 0 ? "Лента" : "Музыка").font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(tab == i ? Pal.onPrimary : Pal.onVariant)
+                                    .padding(.horizontal, 16).padding(.vertical, 9)
+                                    .background(tab == i ? Pal.primary : Color.clear).clipShape(Capsule())
+                            }.buttonStyle(.plain)
+                        }
+                    }.padding(3).background(Pal.containerHigh).clipShape(Capsule())
+                }.background(Pal.surface)
             }
             .task(id: tab) { await load() }
             .sheet(isPresented: $sheet) {
@@ -105,7 +66,7 @@ struct WallView: View {
 
     private func empty(_ a: String, _ b: String) -> some View {
         VStack(spacing: 4) { Text(a).font(.headline); Text(b).foregroundColor(.secondary) }
-            .frame(maxWidth: .infinity).padding(.top, 60).listRowSeparator(.hidden)
+            .frame(maxWidth: .infinity).padding(.top, 60).listRowSeparator(.hidden).listRowBackground(Color.clear)
     }
 
     private func load() async {
@@ -119,7 +80,7 @@ struct WallView: View {
     private func remove(_ kind: String, _ id: String) {
         Task {
             _ = try? await API.delete("/api/wall/\(kind)/\(id)")
-            if kind == "posts" { posts.removeAll { $0.s("id") == id } } else { tracks.removeAll { $0.s("id") == id }; if tp.current == id { tp.stop() } }
+            if kind == "posts" { posts.removeAll { $0.s("id") == id } } else { tracks.removeAll { $0.s("id") == id }; if tp.currentId == id { tp.stop() } }
         }
     }
 
@@ -180,13 +141,13 @@ struct WallView: View {
                 }
             }
         }
-        .padding(14).background(Color(.secondarySystemBackground)).cornerRadius(20)
+        .padding(14).background(Pal.containerHigh).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
     @ViewBuilder private func trackRow(_ t: J) -> some View {
-        let id = t.s("id"), au = t.o("author") ?? [:], on = tp.current == id
+        let id = t.s("id"), au = t.o("author") ?? [:], on = tp.currentId == id
         HStack(spacing: 12) {
-            Button { tp.queue = tracks; tp.toggle(t) } label: {
+            Button { tp.play(t, in: tracks) } label: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14).fill(Color.brand.opacity(0.3))
                     if !t.s("cover").isEmpty {
@@ -204,7 +165,7 @@ struct WallView: View {
             Button { like("tracks", id) } label: { Image(systemName: t.b("liked") ? "heart.fill" : "heart") }.buttonStyle(.borderless)
             if t.b("canDelete") { Button { del = ("tracks", id) } label: { Image(systemName: "trash") }.buttonStyle(.borderless).foregroundColor(.secondary) }
         }
-        .padding(10).background(on ? Color.brand.opacity(0.15) : Color(.secondarySystemBackground)).cornerRadius(20)
+        .padding(10).background(on ? Pal.primaryContainer : Pal.containerHigh).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 

@@ -59,11 +59,15 @@ enum API {
 
     /// Uploads a file (base64 JSON, up to 25 MB) and returns its /uploads/... url.
     static func upload(name: String, data: Data) async throws -> String {
+        try await uploadAtt(name: name, data: data).s("url")
+    }
+
+    /// Same, but returns the whole attachment object (what a chat message needs).
+    static func uploadAtt(name: String, data: Data) async throws -> J {
         if data.count > 25 * 1024 * 1024 { throw Err(msg: "Файл больше 25 МБ") }
         let j = try await post("/api/uploads", ["name": name, "data": data.base64EncodedString()])
-        let u = j.o("attachment")?.s("url") ?? ""
-        if u.isEmpty { throw Err(msg: "Не удалось загрузить файл") }
-        return u
+        guard let a = j.o("attachment"), !a.s("url").isEmpty else { throw Err(msg: "Не удалось загрузить файл") }
+        return a
     }
 }
 
@@ -76,7 +80,7 @@ extension Color {
         if h.count != 6 { v = 0x65558F }
         self.init(red: Double((v >> 16) & 255) / 255, green: Double((v >> 8) & 255) / 255, blue: Double(v & 255) / 255)
     }
-    static let brand = Color(hex: "6D4FE0")
+    static let brand = Pal.primary
 }
 
 func ago(_ iso: String) -> String {
