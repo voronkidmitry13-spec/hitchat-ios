@@ -265,7 +265,7 @@ struct ChatView: View {
                                 onList: { j in panel = nil; send(["list": j]) },
                                 onMoney: { amt in panel = nil; sendMoney(amt) })
                 } else {
-                    StickerPanel(onEmoji: { e in text += e }, onBackspace: { if text.hasSuffix(":"), let r = text.range(of: ":ce-[a-f0-9]{8}:$", options: .regularExpression) { text.removeSubrange(r) } else if !text.isEmpty { text.removeLast() } }, onSticker: { pack, sid in send(["sticker": ["pack": pack, "id": sid] as J]) })
+                    StickerPanel(onEmoji: { e in text += e }, onSticker: { pack, sid in send(["sticker": ["pack": pack, "id": sid] as J]) }, onBackspace: { if text.hasSuffix(":"), let r = text.range(of: ":ce-[a-f0-9]{8}:$", options: .regularExpression) { text.removeSubrange(r) } else if !text.isEmpty { text.removeLast() } })
                 }
             }.padding(.horizontal, 8).padding(.bottom, 6).transition(.move(edge: .bottom).combined(with: .opacity))
         }
