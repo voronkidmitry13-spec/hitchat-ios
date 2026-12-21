@@ -65,9 +65,14 @@ struct MiningPage: View {
                                 Text("Усилитель \(i + 1) · ур. \(m.i("level"))")
                                 Spacer()
                                 Text("+\(fmt(m.d("tap"))) за тап").foregroundColor(.secondary).font(.footnote)
+                                Button("Улучшить · \(m.i("upCost")) ISK") { act("/upgrade", ["minerId": m.s("id")]) }.font(.footnote.bold()).buttonStyle(.borderless)
                             }.padding(12).background(Pal.containerHigh).cornerRadius(14)
                         }
                     }
+                    Button { act("/buy", [:]) } label: {
+                        Text("Новый усилитель · \(v.i("minerPrice")) ISK").font(.headline).frame(maxWidth: .infinity).padding(14)
+                            .background(Pal.containerHigh).foregroundColor(Pal.primary).cornerRadius(16)
+                    }.disabled(v.a("miners").count >= v.i("maxMiners"))
                     if !error.isEmpty { Text(error).foregroundColor(.red).font(.footnote) }
                 }.padding(16)
             }

@@ -19,24 +19,39 @@ extension Color {
     }
 }
 
-/// The same palette as the Android app (Theme.kt).
+/// The same palette as the Android app (Theme.kt). With an accent hue chosen in Settings every tone is rebuilt from it, like `tinted()` there.
 enum Pal {
-    static let primary = Color.dyn("6D4FE0", "B9A2FF")
-    static let primaryDeep = Color.dyn("5A3FD6", "8D70F0")
-    static let onPrimary = Color.dyn("FFFFFF", "25104F")
-    static let primaryContainer = Color.dyn("ECE5FF", "3D2A82")
-    static let onPrimaryContainer = Color.dyn("3B2A85", "EBE2FF")
-    static let secondaryContainer = Color.dyn("E7E0FB", "3A3350")
-    static let surface = Color.dyn("FBF9FF", "121017")
+    static var hue: Double { (UserDefaults.standard.object(forKey: "pref.accent") as? Double) ?? -1 }
+
+    private static func hsl(_ h: Double, _ s: Double, _ l: Double) -> UIColor {
+        let v = l + s * min(l, 1 - l)
+        let sat = v == 0 ? 0 : 2 * (1 - l / v)
+        return UIColor(hue: CGFloat(h / 360), saturation: CGFloat(sat), brightness: CGFloat(v), alpha: 1)
+    }
+    private static func tone(_ light: String, _ dark: String, _ lt: (Double, Double), _ dk: (Double, Double)) -> Color {
+        let h = hue
+        if h < 0 { return Color.dyn(light, dark) }
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? hsl(h, dk.0, dk.1) : hsl(h, lt.0, lt.1) })
+    }
+
+    static var primary: Color { tone("6D4FE0", "B9A2FF", (0.65, 0.52), (0.9, 0.80)) }
+    static var primaryDeep: Color { tone("5A3FD6", "8D70F0", (0.65, 0.45), (0.8, 0.65)) }
+    static var onPrimary: Color { tone("FFFFFF", "25104F", (0.0, 1.0), (0.6, 0.15)) }
+    static var primaryContainer: Color { tone("ECE5FF", "3D2A82", (1.0, 0.93), (0.45, 0.30)) }
+    static var onPrimaryContainer: Color { tone("3B2A85", "EBE2FF", (0.6, 0.22), (0.9, 0.92)) }
+    static var secondaryContainer: Color { tone("E7E0FB", "3A3350", (0.7, 0.92), (0.25, 0.26)) }
+    static var surface: Color { tone("FBF9FF", "121017", (1.0, 0.985), (0.12, 0.07)) }
     static let onSurface = Color.dyn("1A1722", "ECE8F4")
     static let onVariant = Color.dyn("5A5468", "BDB6CA")
-    static let container = Color.dyn("F2EEFB", "1B1822")
-    static let containerHigh = Color.dyn("EBE6F7", "25212E")
-    static let containerHighest = Color.dyn("E2DCF2", "302B3B")
-    static let outline = Color.dyn("D9D3E6", "3C3649")
+    static var container: Color { tone("F2EEFB", "1B1822", (0.5, 0.95), (0.13, 0.11)) }
+    static var containerHigh: Color { tone("EBE6F7", "25212E", (0.45, 0.93), (0.13, 0.15)) }
+    static var containerHighest: Color { tone("E2DCF2", "302B3B", (0.4, 0.90), (0.13, 0.19)) }
+    static var outline: Color { tone("D9D3E6", "3C3649", (0.3, 0.86), (0.12, 0.25)) }
     static let pageBg = Color.dyn("EFEDF2", "0D0B12")
     static let error = Color.dyn("B3261E", "F2B8B5")
 }
+
+let accentChoices: [(Double, String)] = [(-1, "Фиолетовый"), (0, "Красный"), (24, "Оранжевый"), (45, "Жёлтый"), (140, "Зелёный"), (175, "Бирюзовый"), (210, "Синий"), (270, "Индиго"), (320, "Розовый")]
 
 // MARK: - building blocks
 
@@ -127,34 +142,34 @@ struct BounceStyle: ButtonStyle {
 }
 
 /// The floating bottom bar: the active section grows into a filled capsule with its name, your avatar sits at the end.
+/// It never asks for more width than the screen gives (the label shrinks instead).
 struct HomeBar: View {
     @Binding var tab: Int
     @EnvironmentObject var st: Store
     let unread: Bool
     private let items: [(String, String)] = [("Чаты", "bubble.left.and.bubble.right.fill"), ("Друзья", "person.2.fill"), ("Стена", "newspaper.fill"), ("Звонки", "phone.fill"), ("Настройки", "gearshape.fill")]
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 2) {
             ForEach(0..<items.count, id: \.self) { i in
                 let on = tab == i
                 Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { tab = i } } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: items[i].1).font(.system(size: 21, weight: .semibold))
+                    HStack(spacing: 5) {
+                        Image(systemName: items[i].1).font(.system(size: 19, weight: .semibold))
                             .overlay(alignment: .topTrailing) { if i == 0 && unread { Circle().fill(Pal.error).frame(width: 9, height: 9).offset(x: 5, y: -3) } }
-                        if on { Text(items[i].0).font(.system(size: 13, weight: .bold)).lineLimit(1).fixedSize() }
+                        if on { Text(items[i].0).font(.system(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7) }
                     }
                     .foregroundColor(on ? Pal.onPrimary : Pal.onVariant)
-                    .padding(.horizontal, on ? 14 : 10).frame(height: 44)
+                    .padding(.horizontal, on ? 12 : 0)
+                    .frame(minWidth: 38, maxWidth: on ? .infinity : 38).frame(height: 42)
                     .background(on ? Pal.primary : Color.clear).clipShape(Capsule())
-                }.buttonStyle(.plain)
-                if i < items.count - 1 { Spacer(minLength: 0) }
+                }.buttonStyle(.plain).layoutPriority(on ? 1 : 0).accessibilityIdentifier("tab\(i)")
             }
-            Spacer(minLength: 0)
             Button { withAnimation { tab = 5 } } label: {
-                AvatarView(url: st.me.s("avatar"), initials: initialsOf(st.me.s("name")), color: st.me.s("color"), size: 44)
+                AvatarView(url: st.me.s("avatar"), initials: initialsOf(st.me.s("name")), color: st.me.s("color"), size: 40)
                     .overlay(Circle().stroke(tab == 5 ? Pal.primary : Color.clear, lineWidth: 3))
-            }.buttonStyle(.plain)
+            }.buttonStyle(.plain).frame(width: 44).accessibilityIdentifier("tab5")
         }
-        .padding(.horizontal, 8).frame(height: 58)
+        .padding(.horizontal, 8).frame(height: 56).frame(maxWidth: .infinity)
         .background(Pal.containerHigh).clipShape(Capsule())
         .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
         .padding(.horizontal, 12).padding(.bottom, 6)

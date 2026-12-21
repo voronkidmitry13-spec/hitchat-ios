@@ -52,3 +52,38 @@ jobs:
         run: |
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
           gh release create latest hitchat-unsigned.ipa --title "hitchat for iOS (unsigned IPA)" --notes "Unsigned IPA. Install with Sideloadly / AltStore / TrollStore. Built from $GITHUB_SHA."
+
+  screenshots:
+    runs-on: macos-15-intel
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Logo and icon
+        run: |
+          curl -fsSL https://hitchat.fun/assets/hitchat-logo.png -o logo.png
+          A=Sources/Assets.xcassets
+          mkdir -p $A/AppIcon.appiconset $A/Logo.imageset
+          swiftc -O tools_icon.swift -o mkicon
+          ./mkicon logo.png $A/AppIcon.appiconset/icon.png
+          printf '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > $A/AppIcon.appiconset/Contents.json
+          cp logo.png $A/Logo.imageset/logo.png
+          printf '{"images":[{"filename":"logo.png","idiom":"universal"}],"info":{"author":"xcode","version":1}}' > $A/Logo.imageset/Contents.json
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o xg.zip
+          unzip -q xg.zip
+          sudo cp -R xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+          sudo mkdir -p /usr/local/share && sudo cp -R xcodegen/share/xcodegen /usr/local/share/ || true
+      - name: Generate project
+        run: xcodegen generate
+      - name: UI test with screenshots (iPhone SE size)
+        run: |
+          NAME=$(xcrun simctl list devices available -j | python3 -c "import sys,json;d=json.load(sys.stdin)['devices'];n=[x['name'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')];print(next((x for x in n if 'SE' in x), n[0]))")
+          echo "device: $NAME"
+          mkdir -p /tmp/hitchat-shots
+          xcodebuild test -project Hitchat.xcodeproj -scheme Hitchat -destination "platform=iOS Simulator,name=$NAME" CODE_SIGNING_ALLOWED=NO 2>&1 | tail -n 40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: /tmp/hitchat-shots

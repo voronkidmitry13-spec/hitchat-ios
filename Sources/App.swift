@@ -30,20 +30,26 @@ final class Store: ObservableObject {
     @Published var contacts: [J] = []
     @Published var messages: [String: [J]] = [:]
     @Published var offline = false
+    @Published var tab = 0
+    static let demo = ProcessInfo.processInfo.arguments.contains("-demo")
     private var poll: Task<Void, Never>?
 
     func boot() async {
+        if Store.demo { Demo.load(self); return }
         await refresh()
         if loggedIn == true { start() }
     }
 
     func start() {
         poll?.cancel()
-        guard loggedIn == true else { return }
+        guard loggedIn == true, !Store.demo else { return }
         poll = Task { [weak self] in
+            var n = 0
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
                 await self?.refresh()
+                n += 1
+                if n % 12 == 0 { _ = try? await API.post("/api/presence", ["on": true]) }
             }
         }
     }
@@ -51,6 +57,7 @@ final class Store: ObservableObject {
     func stop() { poll?.cancel() }
 
     func refresh() async {
+        if Store.demo { return }
         do {
             let d = try await API.get("/api/state")
             me = d.o("currentUser") ?? [:]
@@ -78,6 +85,7 @@ final class Store: ObservableObject {
 
 struct RootView: View {
     @EnvironmentObject var st: Store
+    @AppStorage("pref.accent") private var accent = -1.0
     var body: some View {
         Group {
             switch st.loggedIn {
@@ -86,7 +94,7 @@ struct RootView: View {
             case .some(false):
                 LoginView()
             case .some(true):
-                MainShell()
+                MainShell().id(accent)
             }
         }
     }
@@ -95,10 +103,11 @@ struct RootView: View {
 struct MainShell: View {
     @EnvironmentObject var st: Store
     @EnvironmentObject var player: TrackPlayer
-    @State private var tab = 0
     @State private var fullPlayer = false
+    private var tab: Int { st.tab }
 
     var body: some View {
+        GeometryReader { geo in
         ZStack(alignment: .bottom) {
             Group {
                 switch tab {
@@ -115,8 +124,10 @@ struct MainShell: View {
 
             VStack(spacing: 8) {
                 if player.current != nil { MiniPlayer { fullPlayer = true } }
-                HomeBar(tab: $tab, unread: st.hasUnread)
+                HomeBar(tab: $st.tab, unread: st.hasUnread)
             }
+        }
+        .frame(width: geo.size.width, height: geo.size.height)
         }
         .background(Pal.surface.ignoresSafeArea())
         .sheet(isPresented: $fullPlayer) { FullPlayerView().environmentObject(player) }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum SPage: Hashable { case profile, wallet, mining, music, appearance, about }
+enum SPage: Hashable { case profile, wallet, coins, mining, music, appearance, about, notifications, privacy, chats, data, devices, accounts }
 
 struct SettingsView: View {
     @EnvironmentObject var st: Store
@@ -29,13 +29,24 @@ struct SettingsView: View {
                     SectionCard {
                         NavRow(icon: "person.2.fill", color: Color(hex: "2F8CF0"), title: "Профиль и приватность", subtitle: "Имя, фото и данные аккаунта") { path.append(.profile) }
                         NavRow(icon: "diamond.fill", color: Color(hex: "F59A23"), title: "Кошелёк Искры", subtitle: "Баланс ISK и монеты") { path.append(.wallet) }
+                        NavRow(icon: "chart.line.uptrend.xyaxis", color: Color(hex: "22B573"), title: "Монеты сообщества", subtitle: "Курсы, графики, покупка и продажа") { path.append(.coins) }
                         NavRow(icon: "hammer.fill", color: Color(hex: "16A9A1"), title: "Майнинг", subtitle: "Тапайте и добывайте монеты сообщества") { path.append(.mining) }
                         NavRow(icon: "music.note", color: Color(hex: "E5457A"), title: "Музыка", subtitle: "Внешний вид плеера") { path.append(.music) }
                     }
 
-                    SectionLabel("Внешний вид")
+                    SectionLabel("Внешний вид и чаты")
                     SectionCard {
-                        NavRow(icon: "paintpalette.fill", color: Color(hex: "6D4FE0"), title: "Оформление", subtitle: "Светлая и тёмная тема") { path.append(.appearance) }
+                        NavRow(icon: "paintpalette.fill", color: Color(hex: "6D4FE0"), title: "Оформление", subtitle: "Тема и цвет приложения") { path.append(.appearance) }
+                        NavRow(icon: "bubble.left.fill", color: Color(hex: "22B573"), title: "Чаты", subtitle: "Отправка по Enter, размер текста") { path.append(.chats) }
+                        NavRow(icon: "bell.fill", color: Color(hex: "F58A2B"), title: "Уведомления", subtitle: "Звук и текст сообщений") { path.append(.notifications) }
+                        NavRow(icon: "externaldrive.fill", color: Color(hex: "5C6BC0"), title: "Данные и память", subtitle: "Автозагрузка медиа, экономия трафика") { path.append(.data) }
+                    }
+
+                    SectionLabel("Приватность и безопасность")
+                    SectionCard {
+                        NavRow(icon: "lock.fill", color: Color(hex: "2F8CF0"), title: "Приватность", subtitle: "Кто видит вас и пишет вам") { path.append(.privacy) }
+                        NavRow(icon: "iphone.and.arrow.forward", color: Color(hex: "16A9A1"), title: "Устройства и сеансы", subtitle: "Завершение чужих сеансов") { path.append(.devices) }
+                        NavRow(icon: "person.crop.circle.badge.plus", color: Color(hex: "7E57C2"), title: "Аккаунты", subtitle: "Смена и удаление аккаунта") { path.append(.accounts) }
                     }
 
                     SectionLabel("О приложении")
@@ -50,6 +61,13 @@ struct SettingsView: View {
                 switch p {
                 case .profile: ProfileSettings()
                 case .wallet: WalletPage()
+                case .coins: CoinsPage()
+                case .notifications: SettingsSectionPage(section: "notifications", title: "Уведомления")
+                case .privacy: SettingsSectionPage(section: "privacy", title: "Приватность")
+                case .chats: SettingsSectionPage(section: "chats", title: "Чаты")
+                case .data: SettingsSectionPage(section: "data", title: "Данные и память")
+                case .devices: DevicesPage()
+                case .accounts: AccountsPage()
                 case .mining: MiningPage()
                 case .music: MusicSettingsPage()
                 case .appearance: AppearancePage()
@@ -195,8 +213,22 @@ struct OptRow: View {
 
 struct AppearancePage: View {
     @AppStorage(Pref.theme) private var theme = "system"
+    @AppStorage("pref.accent") private var accent = -1.0
     var body: some View {
         SubPage(title: "Оформление") {
+            SectionLabel("Цвет приложения")
+            SectionCard {
+                ForEach(accentChoices, id: \.0) { c in
+                    Button { accent = c.0 } label: {
+                        HStack(spacing: 14) {
+                            Circle().fill(c.0 < 0 ? Color(hex: "6D4FE0") : Color(hue: c.0 / 360, saturation: 0.65, brightness: 0.82)).frame(width: 30, height: 30)
+                            Text(c.1).font(.system(size: 17, weight: accent == c.0 ? .bold : .regular)).foregroundColor(Pal.onSurface)
+                            Spacer()
+                            if accent == c.0 { Image(systemName: "checkmark").foregroundColor(Pal.primary) }
+                        }.padding(.horizontal, 18).padding(.vertical, 10).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+            }
             SectionLabel("Тема")
             SectionCard {
                 ForEach([("system", "Как в системе"), ("light", "Светлая"), ("dark", "Тёмная")], id: \.0) { t in

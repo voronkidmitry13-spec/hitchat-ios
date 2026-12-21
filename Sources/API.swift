@@ -56,6 +56,9 @@ enum API {
     static func get(_ p: String) async throws -> J { try await call("GET", p) }
     static func post(_ p: String, _ b: J = [:]) async throws -> J { try await call("POST", p, b) }
     static func delete(_ p: String) async throws -> J { try await call("DELETE", p) }
+    static func patch(_ p: String, _ b: J) async throws -> J { try await call("PATCH", p, b) }
+    static func put(_ p: String, _ b: J) async throws -> J { try await call("PUT", p, b) }
+    static func enc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? s }
 
     /// Uploads a file (base64 JSON, up to 25 MB) and returns its /uploads/... url.
     static func upload(name: String, data: Data) async throws -> String {
@@ -80,7 +83,7 @@ extension Color {
         if h.count != 6 { v = 0x65558F }
         self.init(red: Double((v >> 16) & 255) / 255, green: Double((v >> 8) & 255) / 255, blue: Double(v & 255) / 255)
     }
-    static let brand = Pal.primary
+    static var brand: Color { Pal.primary }
 }
 
 func ago(_ iso: String) -> String {

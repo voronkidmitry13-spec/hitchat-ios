@@ -30,3 +30,27 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: fun.hitchat.ios
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  HitchatUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: Hitchat
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fun.hitchat.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Hitchat:
+    build:
+      targets:
+        Hitchat: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - HitchatUITests
+    archive:
+      config: Release

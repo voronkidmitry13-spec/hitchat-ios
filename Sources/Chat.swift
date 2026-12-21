@@ -1,0 +1,680 @@
+import SwiftUI
+import PhotosUI
+import AVFoundation
+import AVKit
+import CoreLocation
+import UniformTypeIdentifiers
+
+let quickReactions = ["👍", "❤️", "😂", "😮", "😢", "🔥", "🎉", "👎"]
+
+/// Detects links in a message and makes them tappable.
+func linkified(_ text: String) -> AttributedString {
+    var a = AttributedString(text)
+    if let det = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
+        let ns = text as NSString
+        for m in det.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            if let r = Range(m.range, in: text), let u = m.url, let ar = a.range(of: String(text[r])) { a[ar].link = u }
+        }
+    }
+    return a
+}
+
+final class OneShotLocation: NSObject, CLLocationManagerDelegate {
+    private let mgr = CLLocationManager()
+    private var cb: ((CLLocationCoordinate2D?) -> Void)?
+    func get(_ done: @escaping (CLLocationCoordinate2D?) -> Void) {
+        cb = done; mgr.delegate = self
+        mgr.requestWhenInUseAuthorization(); mgr.requestLocation()
+    }
+    func locationManager(_ m: CLLocationManager, didUpdateLocations l: [CLLocation]) { cb?(l.first?.coordinate); cb = nil }
+    func locationManager(_ m: CLLocationManager, didFailWithError e: Error) { cb?(nil); cb = nil }
+}
+
+@MainActor
+final class Recorder: NSObject, ObservableObject {
+    @Published var recording = false
+    @Published var seconds = 0
+    private var rec: AVAudioRecorder?
+    private var timer: Timer?
+    private(set) var url: URL?
+
+    func start() {
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
+        s.requestRecordPermission { ok in
+            DispatchQueue.main.async {
+                guard ok else { return }
+                let u = FileManager.default.temporaryDirectory.appendingPathComponent("voice-\(UUID().uuidString).m4a")
+                let set: [String: Any] = [AVFormatIDKey: Int(kAudioFormatMPEG4AAC), AVSampleRateKey: 24000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 48000]
+                guard let r = try? AVAudioRecorder(url: u, settings: set) else { return }
+                r.record(); self.rec = r; self.url = u; self.recording = true; self.seconds = 0
+                self.timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in Task { @MainActor in self.seconds += 1 } }
+            }
+        }
+    }
+
+    func stop() -> Data? {
+        timer?.invalidate(); rec?.stop(); recording = false
+        guard let u = url else { return nil }
+        return try? Data(contentsOf: u)
+    }
+
+    func cancel() { timer?.invalidate(); rec?.stop(); recording = false; if let u = url { try? FileManager.default.removeItem(at: u) } }
+}
+
+struct ChatView: View {
+    @EnvironmentObject var st: Store
+    @Environment(\.dismiss) private var dismiss
+    let chat: J
+    @State private var text = ""
+    @State private var sending = false
+    @State private var reply: J? = nil
+    @State private var editing: J? = nil
+    @State private var photos = false
+    @State private var pick: PhotosPickerItem? = nil
+    @State private var files = false
+    @State private var attach = false
+    @State private var poll = false
+    @State private var list = false
+    @State private var info = false
+    @State private var forwardMsg: J? = nil
+    @State private var typing = false
+    @State private var searching = false
+    @State private var find = ""
+    @State private var viewer: String? = nil
+    @State private var moneySheet = false
+    @State private var note = ""
+    @State private var locator = OneShotLocation()
+    @StateObject private var rec = Recorder()
+    @FocusState private var focus: Bool
+
+    private var id: String { chat.s("id") }
+    private var cur: J { st.chats.first { $0.s("id") == id } ?? chat }
+    private var all: [J] { st.messages[id] ?? [] }
+    private var shown: [J] { find.isEmpty ? all : all.filter { $0.s("text").localizedCaseInsensitiveContains(find) } }
+    private var meId: String { st.me.s("id") }
+    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var admins: [String] { (cur["admins"] as? [String]) ?? [] }
+    private var isChannelReadOnly: Bool { cur.s("type") == "channel" && !admins.isEmpty && !admins.contains(meId) }
+    private var subtitle: String {
+        if typing { return "печатает…" }
+        switch cur.s("type") {
+        case "saved": return "Заметки и сохранённые сообщения"
+        case "group": return "\(cur.i("memberCount")) участников"
+        case "channel": return "\(cur.i("memberCount")) подписчиков"
+        default: return peer?.b("online") == true ? "в сети" : "был(а) недавно"
+        }
+    }
+    private var peer: J? { cur.a("participants").first { $0.s("id") != meId } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if searching { searchBar }
+            messagesView
+            if !note.isEmpty { Text(note).font(.footnote).foregroundColor(Pal.error).padding(.bottom, 4) }
+            if isChannelReadOnly {
+                Text("Писать в канал могут только администраторы").font(.footnote).foregroundColor(Pal.onVariant).padding(14)
+            } else { composer }
+        }
+        .background(Pal.pageBg.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .photosPicker(isPresented: $photos, selection: $pick, matching: .any(of: [.images, .videos]))
+        .fileImporter(isPresented: $files, allowedContentTypes: [.item]) { r in
+            if case .success(let u) = r { sendFile(u) }
+        }
+        .confirmationDialog("Прикрепить", isPresented: $attach, titleVisibility: .hidden) {
+            Button("Фото или видео") { photos = true }
+            Button("Файл") { files = true }
+            Button("Опрос") { poll = true }
+            Button("Список дел") { list = true }
+            Button("Геопозиция") { sendGeo() }
+            if cur.s("type") == "private" { Button("Перевод Искр") { moneySheet = true } }
+        }
+        .sheet(isPresented: $poll) { PollSheet { p in send(["poll": p]) } }
+        .sheet(isPresented: $list) { ListSheet { l in send(["list": l]) } }
+        .sheet(isPresented: $info) { NavigationStack { ChatInfoView(chat: cur) }.environmentObject(st) }
+        .sheet(isPresented: $moneySheet) { SendMoneySheet(chatId: id) }
+        .sheet(item: Binding(get: { forwardMsg.map { Box(j: $0) } }, set: { if $0 == nil { forwardMsg = nil } })) { b in ForwardSheet(msg: b.j, fromChat: cur) }
+        .fullScreenCover(item: Binding(get: { viewer.map { StrBox(id: $0) } }, set: { if $0 == nil { viewer = nil } })) { b in ImageViewer(url: b.id) { viewer = nil } }
+        .onChange(of: pick) { it in loadPick(it) }
+        .onChange(of: text) { _ in typingPing() }
+        .task { await watch() }
+    }
+
+    // MARK: header / search
+    private var header: some View {
+        HStack(spacing: 10) {
+            RoundIconButton(icon: "arrow.left", size: 46) { dismiss() }
+            Button { info = true } label: {
+                HStack(spacing: 12) {
+                    AvatarView(url: cur.s("avatar"), initials: cur.s("initials"), color: cur.s("color"), size: 44)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(cur.s("title")).font(.system(size: 18, weight: .bold)).foregroundColor(Pal.onSurface).lineLimit(1)
+                        Text(subtitle).font(.system(size: 13)).foregroundColor(typing ? Pal.primary : Pal.onVariant).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 8).padding(.vertical, 5).background(Pal.surface).clipShape(Capsule())
+            }.buttonStyle(.plain)
+            Menu {
+                Button { info = true } label: { Label("Информация", systemImage: "info.circle") }
+                Button { withAnimation { searching.toggle(); if !searching { find = "" } } } label: { Label("Поиск по чату", systemImage: "magnifyingglass") }
+                Button { chatAct("pin") } label: { Label(cur.b("pinned") ? "Открепить" : "Закрепить", systemImage: "pin") }
+                Button { chatAct("mute") } label: { Label(cur.b("muted") ? "Включить звук" : "Без звука", systemImage: "bell.slash") }
+                Button { chatAct("archive") } label: { Label(cur.b("archived") ? "Из архива" : "В архив", systemImage: "archivebox") }
+                Button(role: .destructive) { chatAct("clear") } label: { Label("Очистить историю", systemImage: "eraser") }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 19, weight: .semibold)).foregroundColor(Pal.onSurface)
+                    .frame(width: 46, height: 46).background(Pal.surface).clipShape(Circle())
+            }
+        }.padding(.horizontal, 10).padding(.vertical, 6)
+    }
+
+    private var searchBar: some View {
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundColor(Pal.onVariant)
+            TextField("Поиск по сообщениям", text: $find)
+            if !find.isEmpty { Text("\(shown.count)").font(.footnote).foregroundColor(Pal.onVariant) }
+        }.padding(12).background(Pal.surface).clipShape(Capsule()).padding(.horizontal, 12).padding(.bottom, 4)
+    }
+
+    // MARK: messages
+    private var rows: [MsgRow] {
+        var out: [MsgRow] = []
+        var last = ""
+        for m in shown {
+            let d = dayLabel(m.s("createdAt"))
+            if d != last { out.append(MsgRow(id: "d-" + d, day: d, msg: nil)); last = d }
+            out.append(MsgRow(id: m.s("id"), day: nil, msg: m))
+        }
+        return out
+    }
+
+    private var messagesView: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    ForEach(rows) { r in
+                        if let d = r.day {
+                            Text(d).font(.system(size: 13, weight: .semibold)).foregroundColor(Pal.onVariant)
+                                .padding(.horizontal, 12).padding(.vertical, 4).background(Pal.surface.opacity(0.8)).clipShape(Capsule()).padding(.vertical, 6)
+                        } else if let m = r.msg {
+                            bubble(m).id(r.id)
+                        }
+                    }
+                }.padding(.horizontal, 10).padding(.vertical, 8)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: all.count) { _ in
+                if let l = all.last { withAnimation { proxy.scrollTo(l.s("id"), anchor: .bottom) }; markRead() }
+            }
+            .onAppear { if let l = all.last { proxy.scrollTo(l.s("id"), anchor: .bottom) } }
+        }
+    }
+
+    private func bubble(_ m: J) -> some View {
+        let mine = m.s("from") == meId
+        return Bubble(m: m, mine: mine, all: all, meId: meId,
+                      react: { e in react(m, e) }, vote: { i in vote(m, i) }, check: { i in check(m, i) }, open: { u in viewer = u })
+            .contextMenu { menu(m, mine) }
+    }
+
+    @ViewBuilder private func menu(_ m: J, _ mine: Bool) -> some View {
+        Menu {
+            ForEach(quickReactions, id: \.self) { e in Button(e) { react(m, e) } }
+        } label: { Label("Реакция", systemImage: "face.smiling") }
+        Button { reply = m; editing = nil; focus = true } label: { Label("Ответить", systemImage: "arrowshape.turn.up.left") }
+        if !m.s("text").isEmpty { Button { UIPasteboard.general.string = m.s("text") } label: { Label("Копировать", systemImage: "doc.on.doc") } }
+        Button { forwardMsg = m } label: { Label("Переслать", systemImage: "arrowshape.turn.up.right") }
+        Button { Task { _ = try? await API.post("/api/chats/\(id)/messages/\(m.s("id"))/save"); await st.refresh() } } label: { Label("В избранное", systemImage: "bookmark") }
+        if mine && !m.s("text").isEmpty { Button { editing = m; reply = nil; text = m.s("text"); focus = true } label: { Label("Изменить", systemImage: "pencil") } }
+        if mine { Button(role: .destructive) { delete(m) } label: { Label("Удалить", systemImage: "trash") } }
+    }
+
+    // MARK: composer
+    private var composer: some View {
+        VStack(spacing: 0) {
+            if let r = reply { banner("Ответ", (r.s("text").isEmpty ? "Вложение" : r.s("text")), "arrowshape.turn.up.left") { reply = nil } }
+            if let e = editing { banner("Редактирование", e.s("text"), "pencil") { editing = nil; text = "" } }
+            if rec.recording {
+                HStack(spacing: 12) {
+                    Circle().fill(Color.red).frame(width: 12, height: 12)
+                    Text(String(format: "%d:%02d", rec.seconds / 60, rec.seconds % 60)).font(.system(size: 18, weight: .semibold)).foregroundColor(Pal.onSurface)
+                    Text("Запись голосового").foregroundColor(Pal.onVariant)
+                    Spacer()
+                    Button("Отмена") { rec.cancel() }.foregroundColor(Pal.error)
+                    Button { finishVoice() } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 38)).foregroundColor(Pal.primary) }
+                }.padding(.horizontal, 16).padding(.vertical, 10)
+            } else {
+                HStack(alignment: .bottom, spacing: 8) {
+                    Button { attach = true } label: {
+                        Image(systemName: "paperclip").font(.system(size: 21, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer)
+                            .frame(width: 52, height: 52).background(Pal.primaryContainer).clipShape(Circle())
+                    }.accessibilityIdentifier("attach")
+                    HStack(alignment: .bottom, spacing: 8) {
+                        Image(systemName: "face.smiling.inverse").font(.system(size: 24)).foregroundColor(Pal.onSurface).padding(.bottom, 14)
+                        TextField("Сообщение", text: $text, axis: .vertical).lineLimit(1...5).focused($focus)
+                            .font(.system(size: 18)).padding(.vertical, 14)
+                        if canSend {
+                            Button { submit() } label: { Image(systemName: editing == nil ? "arrow.up.circle.fill" : "checkmark.circle.fill").font(.system(size: 36)).foregroundColor(Pal.primary) }
+                                .padding(.bottom, 8).disabled(sending)
+                        } else {
+                            Button { rec.start() } label: { Image(systemName: "mic.fill").font(.system(size: 22)).foregroundColor(Pal.onSurface) }.padding(.bottom, 15)
+                        }
+                    }
+                    .padding(.horizontal, 14).background(Pal.containerHigh).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                }.padding(.horizontal, 10).padding(.vertical, 8)
+            }
+        }
+    }
+
+    private func banner(_ t: String, _ s: String, _ icon: String, _ close: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).foregroundColor(Pal.primary)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(t).font(.system(size: 13, weight: .bold)).foregroundColor(Pal.primary)
+                Text(s).font(.system(size: 14)).foregroundColor(Pal.onVariant).lineLimit(1)
+            }
+            Spacer()
+            Button(action: close) { Image(systemName: "xmark").foregroundColor(Pal.onVariant) }
+        }.padding(.horizontal, 16).padding(.vertical, 8).background(Pal.surface)
+    }
+
+    // MARK: actions
+    private func submit() {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        if let e = editing {
+            text = ""; editing = nil
+            Task { do { _ = try await API.patch("/api/chats/\(id)/messages/\(e.s("id"))", ["text": t]); await st.refresh() } catch { note = error.localizedDescription } }
+            return
+        }
+        var body: J = ["text": t]
+        if let r = reply { body["replyTo"] = r.s("id") }
+        text = ""; reply = nil
+        send(body, restore: t)
+    }
+
+    private func send(_ extra: J, restore: String? = nil) {
+        var body = extra
+        if body["text"] == nil { body["text"] = "" }
+        if let r = reply, body["replyTo"] == nil { body["replyTo"] = r.s("id"); reply = nil }
+        sending = true; note = ""
+        Task {
+            do { _ = try await API.post("/api/chats/\(id)/messages", body); await st.refresh() }
+            catch { note = error.localizedDescription; if let r = restore { text = r } }
+            sending = false
+        }
+    }
+
+    private func loadPick(_ it: PhotosPickerItem?) {
+        guard let it = it else { return }
+        Task {
+            sending = true
+            if let d = try? await it.loadTransferable(type: Data.self) {
+                let ext = it.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                do { let att = try await API.uploadAtt(name: "media.\(ext)", data: d); send(["attachment": att]) } catch { note = error.localizedDescription }
+            }
+            pick = nil; sending = false
+        }
+    }
+
+    private func sendFile(_ u: URL) {
+        Task {
+            let ok = u.startAccessingSecurityScopedResource(); defer { if ok { u.stopAccessingSecurityScopedResource() } }
+            guard let d = try? Data(contentsOf: u) else { return }
+            do { let att = try await API.uploadAtt(name: u.lastPathComponent, data: d); send(["attachment": att]) } catch { note = error.localizedDescription }
+        }
+    }
+
+    private func finishVoice() {
+        guard let d = rec.stop() else { return }
+        Task {
+            do { var att = try await API.uploadAtt(name: "voice.m4a", data: d); att["voice"] = true; send(["attachment": att]) }
+            catch { note = error.localizedDescription }
+        }
+    }
+
+    private func sendGeo() {
+        locator.get { c in
+            guard let c = c else { note = "Не удалось определить место"; return }
+            send(["geo": ["lat": c.latitude, "lon": c.longitude, "label": "Моё местоположение"] as J])
+        }
+    }
+
+    private func react(_ m: J, _ e: String) {
+        Task { _ = try? await API.post("/api/chats/\(id)/messages/\(m.s("id"))/reactions", ["reaction": e]); await st.refresh() }
+    }
+    private func vote(_ m: J, _ i: Int) {
+        Task { _ = try? await API.post("/api/chats/\(id)/messages/\(m.s("id"))/vote", ["option": i]); await st.refresh() }
+    }
+    private func check(_ m: J, _ i: Int) {
+        Task { _ = try? await API.post("/api/chats/\(id)/messages/\(m.s("id"))/check", ["item": i]); await st.refresh() }
+    }
+    private func delete(_ m: J) {
+        Task { _ = try? await API.delete("/api/chats/\(id)/messages/\(m.s("id"))"); await st.refresh() }
+    }
+    private func chatAct(_ a: String) {
+        Task { _ = try? await API.patch("/api/chats/\(id)", ["action": a]); await st.refresh(); if a == "clear" { await st.refresh() } }
+    }
+    private func markRead() { if !Store.demo { Task { _ = try? await API.post("/api/chats/\(id)/read") } } }
+
+    @State private var lastPing = Date.distantPast
+    private func typingPing() {
+        guard !Store.demo, canSend, Date().timeIntervalSince(lastPing) > 3 else { return }
+        lastPing = Date()
+        Task { _ = try? await API.post("/api/chats/\(id)/typing") }
+    }
+
+    private func watch() async {
+        markRead()
+        guard !Store.demo else { return }
+        while !Task.isCancelled {
+            if let d = try? await API.get("/api/typing") {
+                let t = d.o("chats")?.o(id)
+                typing = t?.b("typing") ?? false
+            }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+    }
+}
+
+struct MsgRow: Identifiable { let id: String; let day: String?; let msg: J? }
+struct StrBox: Identifiable { let id: String }
+
+func dayLabel(_ iso: String) -> String {
+    let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    guard let d = f.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) else { return "" }
+    let c = Calendar.current
+    if c.isDateInToday(d) { return "Сегодня" }
+    if c.isDateInYesterday(d) { return "Вчера" }
+    let o = DateFormatter(); o.locale = Locale(identifier: "ru_RU"); o.dateFormat = "d MMMM"
+    return o.string(from: d)
+}
+
+// MARK: - message bubble
+
+struct Bubble: View {
+    let m: J
+    let mine: Bool
+    let all: [J]
+    let meId: String
+    var react: (String) -> Void = { _ in }
+    var vote: (Int) -> Void = { _ in }
+    var check: (Int) -> Void = { _ in }
+    var open: (String) -> Void = { _ in }
+
+    private var fg: Color { mine ? Pal.onPrimary : Pal.onSurface }
+    private var sub: Color { mine ? Pal.onPrimary.opacity(0.75) : Pal.onVariant }
+
+    var body: some View {
+        HStack(alignment: .bottom) {
+            if mine { Spacer(minLength: 56) }
+            VStack(alignment: .leading, spacing: 5) {
+                if let f = m["fwd"] as? J { Label("Переслано от " + (f.s("name").isEmpty ? "пользователя" : f.s("name")), systemImage: "arrowshape.turn.up.right").font(.system(size: 13, weight: .semibold)).foregroundColor(sub) }
+                if let rid = m["replyTo"] as? String, let r = all.first(where: { $0.s("id") == rid }) { quote(r) }
+                attachment
+                if let p = m["poll"] as? J { pollView(p) }
+                if let l = m["list"] as? J { listView(l) }
+                if let g = m["geo"] as? J { geoView(g) }
+                if !m.s("text").isEmpty { Text(linkified(m.s("text"))).font(.system(size: 18)).tint(mine ? .white : Pal.primary) }
+                reactions
+                HStack(spacing: 4) {
+                    Spacer(minLength: 0)
+                    if m.b("edited") { Text("изменено").font(.system(size: 11)) }
+                    Text(clock(m.s("createdAt"))).font(.system(size: 12))
+                    if mine { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)) }
+                }.foregroundColor(sub)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(background)
+            .foregroundColor(fg)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            if !mine { Spacer(minLength: 56) }
+        }
+    }
+
+    private var background: some View {
+        Group {
+            if mine { LinearGradient(colors: [Pal.primary, Pal.primaryDeep], startPoint: .topLeading, endPoint: .bottomTrailing) }
+            else { Pal.surface }
+        }
+    }
+
+    private func quote(_ r: J) -> some View {
+        HStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 2).fill(mine ? Pal.onPrimary : Pal.primary).frame(width: 3)
+            Text(r.s("text").isEmpty ? "Вложение" : r.s("text")).font(.system(size: 14)).lineLimit(2).foregroundColor(sub)
+        }.frame(height: 38).padding(.trailing, 4)
+    }
+
+    @ViewBuilder private var attachment: some View {
+        if let a = m["attachment"] as? J {
+            let u = a.s("url"), t = a.s("type"), n = a.s("name")
+            if t.hasPrefix("image") || u.range(of: "\\.(png|jpe?g|webp|gif|heic)$", options: [.regularExpression, .caseInsensitive]) != nil {
+                Button { open(u) } label: {
+                    AsyncImage(url: API.url(u)) { i in i.resizable().scaledToFit() } placeholder: { ProgressView().frame(width: 120, height: 120) }
+                        .frame(maxWidth: 250).clipShape(RoundedRectangle(cornerRadius: 14))
+                }.buttonStyle(.plain)
+            } else if t.hasPrefix("video") || u.range(of: "\\.(mp4|mov|m4v|webm)$", options: [.regularExpression, .caseInsensitive]) != nil {
+                if let url = API.url(u) { VideoPlayer(player: AVPlayer(url: url)).frame(width: 250, height: 180).clipShape(RoundedRectangle(cornerRadius: 14)) }
+            } else if t.hasPrefix("audio") || u.range(of: "\\.(m4a|mp3|ogg|wav|aac|flac|opus)$", options: [.regularExpression, .caseInsensitive]) != nil {
+                AudioBubble(url: u, title: a.b("voice") ? "Голосовое сообщение" : (a.s("title").isEmpty ? n : a.s("title")), mine: mine)
+            } else if let url = API.url(u) {
+                Link(destination: url) { Label(n.isEmpty ? "Файл" : n, systemImage: "doc.fill").font(.system(size: 16)).foregroundColor(fg) }
+            }
+        }
+    }
+
+    @ViewBuilder private var reactions: some View {
+        if let r = m["reactions"] as? [String: Any], !r.isEmpty {
+            let keys = r.keys.sorted()
+            HStack(spacing: 6) {
+                ForEach(keys, id: \.self) { k in
+                    let users = (r[k] as? [String]) ?? []
+                    if !users.isEmpty {
+                        Button { react(k) } label: {
+                            Text("\(k) \(users.count)").font(.system(size: 14, weight: .semibold))
+                                .padding(.horizontal, 9).padding(.vertical, 3)
+                                .background(users.contains(meId) ? (mine ? Color.white.opacity(0.3) : Pal.primaryContainer) : (mine ? Color.white.opacity(0.15) : Pal.containerHigh))
+                                .clipShape(Capsule())
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func pollView(_ p: J) -> some View {
+        let opts = p.a("options"), total = max(1, opts.reduce(0) { $0 + (($1["v"] as? [Any])?.count ?? 0) })
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(p.s("q")).font(.system(size: 17, weight: .bold))
+            ForEach(Array(opts.enumerated()), id: \.offset) { i, o in
+                let n = (o["v"] as? [Any])?.count ?? 0
+                let on = ((o["v"] as? [String]) ?? []).contains(meId)
+                Button { vote(i) } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack { Image(systemName: on ? "checkmark.circle.fill" : "circle"); Text(o.s("t")); Spacer(); Text("\(n * 100 / total)%").font(.system(size: 13)) }
+                        ProgressView(value: Double(n), total: Double(total)).tint(mine ? .white : Pal.primary)
+                    }
+                }.buttonStyle(.plain)
+            }
+            Text(p.b("anonymous") ? "Анонимный опрос" : "Открытый опрос").font(.system(size: 12)).foregroundColor(sub)
+        }.frame(minWidth: 220, alignment: .leading)
+    }
+
+    private func listView(_ l: J) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(l.s("title")).font(.system(size: 17, weight: .bold))
+            ForEach(Array(l.a("items").enumerated()), id: \.offset) { i, it in
+                Button { check(i) } label: {
+                    HStack { Image(systemName: it.b("done") ? "checkmark.square.fill" : "square"); Text(it.s("t")).strikethrough(it.b("done")); Spacer() }
+                }.buttonStyle(.plain)
+            }
+        }.frame(minWidth: 200, alignment: .leading)
+    }
+
+    private func geoView(_ g: J) -> some View {
+        let url = URL(string: "https://maps.apple.com/?ll=\(g.d("lat")),\(g.d("lon"))&q=\(API.enc(g.s("label").isEmpty ? "Место" : g.s("label")))")
+        return Link(destination: url ?? API.base) {
+            HStack(spacing: 10) {
+                Image(systemName: "mappin.circle.fill").font(.system(size: 34)).foregroundColor(mine ? .white : Pal.primary)
+                VStack(alignment: .leading) { Text(g.s("label").isEmpty ? "Геопозиция" : g.s("label")).font(.system(size: 16, weight: .semibold)); Text(String(format: "%.4f, %.4f", g.d("lat"), g.d("lon"))).font(.system(size: 12)).foregroundColor(sub) }
+            }.foregroundColor(fg)
+        }
+    }
+}
+
+struct AudioBubble: View {
+    let url: String
+    let title: String
+    let mine: Bool
+    @State private var player: AVPlayer? = nil
+    @State private var playing = false
+    var body: some View {
+        HStack(spacing: 10) {
+            Button { toggle() } label: {
+                Image(systemName: playing ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 38)).foregroundColor(mine ? .white : Pal.primary)
+            }.buttonStyle(.plain)
+            Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+        }.frame(minWidth: 180, alignment: .leading)
+    }
+    private func toggle() {
+        if player == nil, let u = API.url(url) {
+            try? AVAudioSession.sharedInstance().setCategory(.playback)
+            player = AVPlayer(url: u)
+            NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: player?.currentItem, queue: .main) { _ in playing = false; player?.seek(to: .zero) }
+        }
+        if playing { player?.pause() } else { player?.play() }
+        playing.toggle()
+    }
+}
+
+struct ImageViewer: View {
+    let url: String
+    var close: () -> Void
+    @State private var scale: CGFloat = 1
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            AsyncImage(url: API.url(url)) { i in i.resizable().scaledToFit() } placeholder: { ProgressView().tint(.white) }
+                .scaleEffect(scale).gesture(MagnificationGesture().onChanged { scale = max(1, $0) }.onEnded { _ in withAnimation { scale = 1 } })
+            Button(action: close) { Image(systemName: "xmark.circle.fill").font(.system(size: 34)).foregroundColor(.white.opacity(0.9)).padding(20) }
+        }
+    }
+}
+
+// MARK: - sheets
+
+struct PollSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var done: (J) -> Void
+    @State private var q = ""
+    @State private var opts = ["", ""]
+    @State private var multi = false
+    @State private var anon = false
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Вопрос") { TextField("Что спросим?", text: $q) }
+                Section("Варианты") {
+                    ForEach(opts.indices, id: \.self) { i in TextField("Вариант \(i + 1)", text: $opts[i]) }
+                    if opts.count < 10 { Button("Добавить вариант") { opts.append("") } }
+                }
+                Section { Toggle("Несколько ответов", isOn: $multi); Toggle("Анонимный", isOn: $anon) }
+            }
+            .navigationTitle("Новый опрос").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Отправить") {
+                        done(["q": q, "options": opts.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }, "multi": multi, "anonymous": anon]); dismiss()
+                    }.disabled(q.trimmingCharacters(in: .whitespaces).isEmpty || opts.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count < 2)
+                }
+            }
+        }
+    }
+}
+
+struct ListSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var done: (J) -> Void
+    @State private var title = ""
+    @State private var items = ["", ""]
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Название") { TextField("Список дел", text: $title) }
+                Section("Пункты") {
+                    ForEach(items.indices, id: \.self) { i in TextField("Пункт \(i + 1)", text: $items[i]) }
+                    if items.count < 30 { Button("Добавить пункт") { items.append("") } }
+                }
+            }
+            .navigationTitle("Новый список").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Отправить") { done(["title": title, "items": items.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }]); dismiss() }
+                        .disabled(items.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.isEmpty)
+                }
+            }
+        }
+    }
+}
+
+struct ForwardSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var st: Store
+    let msg: J
+    let fromChat: J
+    @State private var done = false
+    var body: some View {
+        NavigationStack {
+            List(st.chats.map(Box.init)) { c in
+                Button { forward(to: c.id) } label: {
+                    HStack(spacing: 12) {
+                        AvatarView(url: c.j.s("avatar"), initials: c.j.s("initials"), color: c.j.s("color"), size: 42)
+                        Text(c.j.s("title")).foregroundColor(Pal.onSurface)
+                    }
+                }
+            }
+            .navigationTitle("Переслать").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+        }
+    }
+    private func forward(to id: String) {
+        var body: J = ["text": msg.s("text"), "forward": ["userId": msg.s("from")] as J]
+        if let a = msg["attachment"] as? J { body["attachment"] = a }
+        if let p = msg["poll"] as? J { body["poll"] = ["q": p.s("q"), "options": p.a("options").map { $0.s("t") }] as J }
+        Task { _ = try? await API.post("/api/chats/\(id)/messages", body); await st.refresh(); dismiss() }
+    }
+}
+
+struct SendMoneySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var st: Store
+    let chatId: String
+    @State private var amount = ""
+    @State private var err = ""
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Сумма в ISK") { TextField("0", text: $amount).keyboardType(.decimalPad) }
+                if !err.isEmpty { Text(err).foregroundColor(Pal.error) }
+            }
+            .navigationTitle("Перевод").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Отправить") {
+                        Task {
+                            do { _ = try await API.post("/api/wallet/send", ["chatId": chatId, "amount": Double(amount.replacingOccurrences(of: ",", with: ".")) ?? 0]); await st.refresh(); dismiss() }
+                            catch { err = error.localizedDescription }
+                        }
+                    }.disabled((Double(amount.replacingOccurrences(of: ",", with: ".")) ?? 0) <= 0)
+                }
+            }
+        }
+    }
+}

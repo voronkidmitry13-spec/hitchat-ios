@@ -1,48 +1,255 @@
 import SwiftUI
-import PhotosUI
 
 struct ChatsView: View {
     @EnvironmentObject var st: Store
     @State private var q = ""
+    @State private var folder = 0
     @State private var open: J? = nil
     @State private var pushed = false
+    @State private var remote: J = [:]
+    @State private var sheet: NewKind? = nil
+    @State private var confirm: (String, String)? = nil
+
+    private let folders = ["Все", "Личные", "Группы", "Каналы", "Архив"]
 
     private var list: [Box] {
-        st.chats.map(Box.init).filter { q.isEmpty || $0.j.s("title").localizedCaseInsensitiveContains(q) }
+        var l = st.chats
+        l = l.filter { folder == 4 ? $0.b("archived") : !$0.b("archived") }
+        switch folder {
+        case 1: l = l.filter { $0.s("type") == "private" || $0.s("type") == "saved" }
+        case 2: l = l.filter { $0.s("type") == "group" }
+        case 3: l = l.filter { $0.s("type") == "channel" }
+        default: break
+        }
+        if !q.isEmpty { l = l.filter { $0.s("title").localizedCaseInsensitiveContains(q) } }
+        return l.map(Box.init)
     }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    LogoView(size: 46)
-                    Text("hitchat").font(.system(size: 30, weight: .bold)).foregroundColor(Pal.onSurface)
-                    Spacer()
-                }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+            ZStack(alignment: .bottomTrailing) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 12) {
+                        LogoView(size: 46)
+                        Text("hitchat").font(.system(size: 30, weight: .bold)).foregroundColor(Pal.onSurface)
+                        Spacer()
+                    }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
 
-                HStack(spacing: 12) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .medium)).foregroundColor(Pal.onSurface)
-                    TextField("Поиск людей, чатов и сообщений", text: $q).font(.system(size: 17))
-                }
-                .padding(.horizontal, 18).frame(height: 54).background(Pal.containerHigh).clipShape(Capsule())
-                .padding(.horizontal, 16).padding(.bottom, 10)
-
-                if st.chats.isEmpty {
-                    Spacer(); ProgressView(); Spacer()
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(list) { c in
-                                Button { open = c.j; pushed = true } label: { ChatRow(c: c.j) }.buttonStyle(.plain)
-                            }
-                        }.padding(.bottom, 20)
+                    HStack(spacing: 12) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .medium)).foregroundColor(Pal.onSurface)
+                        TextField("Поиск людей, чатов и сообщений", text: $q).font(.system(size: 17)).accessibilityIdentifier("search")
+                        if !q.isEmpty { Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Pal.onVariant) } }
                     }
-                    .refreshable { await st.refresh() }
+                    .padding(.horizontal, 18).frame(height: 54).background(Pal.containerHigh).clipShape(Capsule())
+                    .padding(.horizontal, 16).padding(.bottom, 8)
+
+                    folderBar
+
+                    if st.chats.isEmpty && !Store.demo {
+                        Spacer(); ProgressView(); Spacer()
+                    } else {
+                        ScrollView {
+                            LazyVStack(spacing: 0) {
+                                ForEach(list) { c in
+                                    Button { openChat(c.j) } label: { ChatRow(c: c.j) }.buttonStyle(.plain)
+                                        .contextMenu { chatMenu(c.j) }
+                                }
+                                if q.count >= 2 { remoteResults }
+                                if list.isEmpty && q.isEmpty { Text("Здесь пусто").foregroundColor(Pal.onVariant).padding(.top, 60) }
+                            }.padding(.bottom, 20)
+                        }
+                        .refreshable { await st.refresh() }
+                    }
                 }
+
+                Menu {
+                    Button { sheet = .group } label: { Label("Новая группа", systemImage: "person.3.fill") }
+                    Button { sheet = .channel } label: { Label("Новый канал", systemImage: "megaphone.fill") }
+                    Button { sheet = .priv } label: { Label("Новый чат", systemImage: "square.and.pencil") }
+                } label: {
+                    Image(systemName: "plus").font(.system(size: 26, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer)
+                        .frame(width: 62, height: 62).background(Pal.primaryContainer).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+                }.padding(.trailing, 18).padding(.bottom, 8).accessibilityIdentifier("fab")
             }
             .background(Pal.surface)
             .navigationDestination(isPresented: $pushed) { if let c = open { ChatView(chat: c) } }
             .toolbar(.hidden, for: .navigationBar)
+            .sheet(item: $sheet) { k in NewChatSheet(kind: k) { id in goTo(id) } }
+            .onChange(of: q) { v in search(v) }
+            .confirmationDialog(confirm?.0 == "delete" ? "Удалить чат?" : "Очистить историю?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible) {
+                Button(confirm?.0 == "delete" ? "Удалить" : "Очистить", role: .destructive) { if let c = confirm { act(c.1, c.0) } }
+            }
+        }
+    }
+
+    private var folderBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(0..<folders.count, id: \.self) { i in
+                    Button { folder = i } label: {
+                        Text(folders[i]).font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(folder == i ? Pal.onPrimaryContainer : Pal.onVariant)
+                            .padding(.horizontal, 16).frame(height: 36)
+                            .background(folder == i ? Pal.primaryContainer : Color.clear).clipShape(Capsule())
+                    }.buttonStyle(.plain)
+                }
+            }.padding(.horizontal, 16)
+        }.padding(.bottom, 6)
+    }
+
+    @ViewBuilder private var remoteResults: some View {
+        let users = remote.a("users"), msgs = remote.a("messages")
+        if !users.isEmpty {
+            SectionLabel("Люди")
+            ForEach(users.map(Box.init)) { u in
+                Button { startWith(u.id) } label: {
+                    HStack(spacing: 14) {
+                        AvatarView(url: u.j.s("avatar"), initials: initialsOf(u.j.s("name")), color: u.j.s("color"), size: 48)
+                        VStack(alignment: .leading) {
+                            Text(u.j.s("name")).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
+                            if !u.j.s("username").isEmpty { Text("@" + u.j.s("username")).font(.system(size: 14)).foregroundColor(Pal.onVariant) }
+                        }
+                        Spacer()
+                    }.padding(.horizontal, 16).padding(.vertical, 6)
+                }.buttonStyle(.plain)
+            }
+        }
+        if !msgs.isEmpty {
+            SectionLabel("Сообщения")
+            ForEach(Array(msgs.enumerated()), id: \.offset) { _, m in
+                Button { goTo(m.s("chatId")) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(m.s("chatTitle")).font(.system(size: 15, weight: .semibold)).foregroundColor(Pal.onSurface)
+                        Text(m.s("text")).font(.system(size: 15)).foregroundColor(Pal.onVariant).lineLimit(2)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 6)
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder private func chatMenu(_ c: J) -> some View {
+        let id = c.s("id"), t = c.s("type")
+        Button { act(id, "pin") } label: { Label(c.b("pinned") ? "Открепить" : "Закрепить", systemImage: "pin") }
+        Button { act(id, "mute") } label: { Label(c.b("muted") ? "Включить звук" : "Без звука", systemImage: c.b("muted") ? "bell" : "bell.slash") }
+        Button { act(id, "archive") } label: { Label(c.b("archived") ? "Из архива" : "В архив", systemImage: "archivebox") }
+        Button { confirm = ("clear", id) } label: { Label("Очистить историю", systemImage: "eraser") }
+        if t == "group" || t == "channel" { Button(role: .destructive) { act(id, "leave") } label: { Label("Покинуть", systemImage: "rectangle.portrait.and.arrow.right") } }
+        else { Button(role: .destructive) { confirm = ("delete", id) } label: { Label("Удалить чат", systemImage: "trash") } }
+    }
+
+    private func openChat(_ c: J) { open = c; pushed = true }
+
+    private func goTo(_ id: String) {
+        Task {
+            await st.refresh()
+            if let c = st.chats.first(where: { $0.s("id") == id }) { q = ""; openChat(c) }
+        }
+    }
+
+    private func startWith(_ userId: String) {
+        Task {
+            if let d = try? await API.post("/api/chats", ["userId": userId]), let c = d.o("chat") ?? (d["id"] != nil ? d : nil) { goTo(c.s("id")) }
+        }
+    }
+
+    private func act(_ id: String, _ action: String) {
+        Task { _ = try? await API.patch("/api/chats/\(id)", ["action": action]); await st.refresh() }
+    }
+
+    private func search(_ v: String) {
+        guard v.count >= 2 else { remote = [:]; return }
+        Task {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard v == q else { return }
+            if let d = try? await API.get("/api/search?q=\(API.enc(v))") { remote = d }
+        }
+    }
+}
+
+enum NewKind: String, Identifiable { case priv, group, channel; var id: String { rawValue } }
+
+struct NewChatSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var st: Store
+    let kind: NewKind
+    var done: (String) -> Void
+    @State private var title = ""
+    @State private var q = ""
+    @State private var found: [J] = []
+    @State private var picked: Set<String> = []
+    @State private var busy = false
+    @State private var error = ""
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                if kind != .priv {
+                    TextField(kind == .group ? "Название группы" : "Название канала", text: $title)
+                        .padding(14).background(Pal.containerHigh).clipShape(RoundedRectangle(cornerRadius: 14)).padding(16)
+                }
+                TextField("Найти человека", text: $q).padding(14).background(Pal.containerHigh).clipShape(RoundedRectangle(cornerRadius: 14))
+                    .padding(.horizontal, 16).padding(.bottom, 8)
+                    .onChange(of: q) { v in find(v) }
+                List {
+                    ForEach((q.count >= 2 ? found : st.contacts).map(Box.init)) { u in
+                        Button { tap(u.id) } label: {
+                            HStack(spacing: 12) {
+                                AvatarView(url: u.j.s("avatar"), initials: initialsOf(u.j.s("name")), color: u.j.s("color"), size: 44)
+                                VStack(alignment: .leading) {
+                                    Text(u.j.s("name")).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
+                                    if !u.j.s("username").isEmpty { Text("@" + u.j.s("username")).font(.system(size: 14)).foregroundColor(Pal.onVariant) }
+                                }
+                                Spacer()
+                                if kind != .priv { Image(systemName: picked.contains(u.id) ? "checkmark.circle.fill" : "circle").foregroundColor(Pal.primary) }
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                }.listStyle(.plain)
+                if !error.isEmpty { Text(error).foregroundColor(Pal.error).padding(8) }
+            }
+            .navigationTitle(kind == .priv ? "Новый чат" : kind == .group ? "Новая группа" : "Новый канал").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                if kind != .priv { ToolbarItem(placement: .confirmationAction) { Button(busy ? "…" : "Создать") { create() }.disabled(busy || title.trimmingCharacters(in: .whitespaces).isEmpty) } }
+            }
+        }
+    }
+
+    private func find(_ v: String) {
+        guard v.count >= 2 else { found = []; return }
+        Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard v == q else { return }
+            if let d = try? await API.get("/api/users?search=\(API.enc(v))") { found = d.a("users") }
+        }
+    }
+
+    private func tap(_ id: String) {
+        if kind == .priv {
+            busy = true
+            Task {
+                do {
+                    let d = try await API.post("/api/chats", ["userId": id])
+                    let cid = d.o("chat")?.s("id") ?? d.s("id")
+                    dismiss(); done(cid)
+                } catch { self.error = error.localizedDescription }
+                busy = false
+            }
+        } else {
+            if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }
+        }
+    }
+
+    private func create() {
+        busy = true; error = ""
+        Task {
+            do {
+                let d = try await API.post("/api/chats", ["type": kind == .group ? "group" : "channel", "title": title.trimmingCharacters(in: .whitespaces), "memberIds": Array(picked)])
+                let cid = d.o("chat")?.s("id") ?? d.s("id")
+                dismiss(); done(cid)
+            } catch { self.error = error.localizedDescription }
+            busy = false
         }
     }
 }
@@ -56,6 +263,7 @@ struct ChatRow: View {
                 HStack {
                     Text(c.s("title")).font(.system(size: 18, weight: .semibold)).foregroundColor(Pal.onSurface).lineLimit(1)
                     if c.b("pinned") { Image(systemName: "pin.fill").font(.system(size: 12)).foregroundColor(Pal.onVariant) }
+                    if c.b("muted") { Image(systemName: "bell.slash.fill").font(.system(size: 12)).foregroundColor(Pal.onVariant) }
                     Spacer()
                     Text(clock(c.o("lastMessage")?.s("createdAt") ?? c.s("createdAt"))).font(.system(size: 14)).foregroundColor(Pal.onVariant)
                 }
@@ -78,176 +286,14 @@ struct ChatRow: View {
         guard let m = c.o("lastMessage") else { return "Нет сообщений" }
         let t = m.s("text")
         if !t.isEmpty { return t }
-        return m["attachment"] is J ? "Вложение" : "Сообщение"
-    }
-}
-
-struct ChatView: View {
-    @EnvironmentObject var st: Store
-    @Environment(\.dismiss) private var dismiss
-    let chat: J
-    @State private var text = ""
-    @State private var sending = false
-    @State private var pick: PhotosPickerItem?
-    @FocusState private var focus: Bool
-
-    private var id: String { chat.s("id") }
-    private var msgs: [Box] { (st.messages[id] ?? []).map(Box.init) }
-    private var meId: String { st.me.s("id") }
-    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var subtitle: String {
-        switch chat.s("type") {
-        case "saved": return "Заметки и сохранённые сообщения"
-        case "group", "channel": return "\(chat.i("memberCount")) участников"
-        default: return "в сети"
+        if m["poll"] is J { return "Опрос" }
+        if m["geo"] is J { return "Геопозиция" }
+        if m["list"] is J { return "Список" }
+        if let a = m["attachment"] as? J {
+            let ty = a.s("type")
+            return ty.hasPrefix("image") ? "Фото" : ty.hasPrefix("video") ? "Видео" : ty.hasPrefix("audio") ? "Голосовое" : "Файл"
         }
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                RoundIconButton(icon: "arrow.left", size: 46) { dismiss() }
-                HStack(spacing: 12) {
-                    AvatarView(url: chat.s("avatar"), initials: chat.s("initials"), color: chat.s("color"), size: 44)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(chat.s("title")).font(.system(size: 18, weight: .bold)).foregroundColor(Pal.onSurface).lineLimit(1)
-                        Text(subtitle).font(.system(size: 13)).foregroundColor(Pal.onVariant).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 8).padding(.vertical, 5).background(Pal.surface).clipShape(Capsule())
-                RoundIconButton(icon: "ellipsis", size: 46) { }
-            }.padding(.horizontal, 10).padding(.vertical, 6)
-
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ForEach(msgs) { m in Bubble(m: m.j, mine: m.j.s("from") == meId).id(m.id) }
-                    }.padding(.horizontal, 10).padding(.vertical, 8)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: msgs.count) { _ in
-                    if let l = msgs.last { withAnimation { proxy.scrollTo(l.id, anchor: .bottom) } }
-                }
-                .onAppear { if let l = msgs.last { proxy.scrollTo(l.id, anchor: .bottom) } }
-            }
-
-            HStack(alignment: .bottom, spacing: 8) {
-                PhotosPicker(selection: $pick, matching: .any(of: [.images, .videos])) {
-                    Image(systemName: "paperclip").font(.system(size: 21, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer)
-                        .frame(width: 52, height: 52).background(Pal.primaryContainer).clipShape(Circle())
-                }
-                HStack(alignment: .bottom, spacing: 8) {
-                    Image(systemName: "face.smiling.inverse").font(.system(size: 24)).foregroundColor(Pal.onSurface).padding(.bottom, 14)
-                    TextField("Сообщение", text: $text, axis: .vertical).lineLimit(1...5).focused($focus)
-                        .font(.system(size: 18)).padding(.vertical, 14)
-                    if canSend {
-                        Button(action: send) {
-                            Image(systemName: "arrow.up.circle.fill").font(.system(size: 36)).foregroundColor(Pal.primary)
-                        }.padding(.bottom, 8).disabled(sending)
-                    } else {
-                        Image(systemName: "mic.fill").font(.system(size: 22)).foregroundColor(Pal.onSurface).padding(.bottom, 15)
-                    }
-                }
-                .padding(.horizontal, 14).background(Pal.containerHigh).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-            }.padding(.horizontal, 10).padding(.vertical, 8)
-        }
-        .background(Pal.pageBg.ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
-        .onChange(of: pick) { it in
-            guard let it = it else { return }
-            Task {
-                sending = true
-                if let d = try? await it.loadTransferable(type: Data.self) {
-                    let ext = it.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-                    if let att = try? await API.uploadAtt(name: "photo.\(ext)", data: d) {
-                        _ = try? await API.post("/api/chats/\(id)/messages", ["text": "", "attachment": att])
-                        await st.refresh()
-                    }
-                }
-                pick = nil; sending = false
-            }
-        }
-    }
-
-    private func send() {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
-        text = ""; sending = true
-        Task {
-            do { _ = try await API.post("/api/chats/\(id)/messages", ["text": t]); await st.refresh() }
-            catch { text = t }
-            sending = false
-        }
-    }
-}
-
-struct Bubble: View {
-    let m: J
-    let mine: Bool
-    var body: some View {
-        HStack {
-            if mine { Spacer(minLength: 56) }
-            VStack(alignment: .leading, spacing: 4) {
-                if let a = m["attachment"] as? J {
-                    let u = a.s("url")
-                    if a.s("type").hasPrefix("image") || u.range(of: "\\.(png|jpe?g|webp|gif)$", options: .regularExpression) != nil {
-                        AsyncImage(url: API.url(u)) { i in i.resizable().scaledToFit() } placeholder: { ProgressView().frame(height: 120) }
-                            .frame(maxWidth: 250).clipShape(RoundedRectangle(cornerRadius: 14))
-                    } else {
-                        Label(a.s("name").isEmpty ? "Вложение" : a.s("name"), systemImage: "paperclip").font(.system(size: 16))
-                    }
-                }
-                if !m.s("text").isEmpty { Text(m.s("text")).font(.system(size: 18)) }
-                HStack(spacing: 4) {
-                    Spacer(minLength: 0)
-                    Text(clock(m.s("createdAt"))).font(.system(size: 12))
-                    if mine { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)) }
-                }.opacity(0.75)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(
-                Group {
-                    if mine { LinearGradient(colors: [Pal.primary, Pal.primaryDeep], startPoint: .topLeading, endPoint: .bottomTrailing) }
-                    else { Pal.surface }
-                }
-            )
-            .foregroundColor(mine ? Pal.onPrimary : Pal.onSurface)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            if !mine { Spacer(minLength: 56) }
-        }
-    }
-}
-
-// MARK: - friends and calls
-
-struct FriendsView: View {
-    @EnvironmentObject var st: Store
-    var body: some View {
-        VStack(spacing: 0) {
-            TabTitle(title: "Друзья") { EmptyView() }
-            if st.contacts.isEmpty {
-                Spacer()
-                Text("Пока никого").font(.system(size: 20, weight: .semibold)).foregroundColor(Pal.onSurface)
-                Text("Люди из ваших чатов появятся здесь").foregroundColor(Pal.onVariant).padding(.top, 4)
-                Spacer()
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(st.contacts.map(Box.init)) { u in
-                            HStack(spacing: 14) {
-                                AvatarView(url: u.j.s("avatar"), initials: initialsOf(u.j.s("name")), color: u.j.s("color"), size: 52)
-                                VStack(alignment: .leading) {
-                                    Text(u.j.s("name")).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
-                                    if !u.j.s("username").isEmpty { Text("@" + u.j.s("username")).font(.system(size: 14)).foregroundColor(Pal.onVariant) }
-                                }
-                                Spacer()
-                            }.padding(.horizontal, 16).padding(.vertical, 8)
-                        }
-                    }
-                }
-            }
-        }.background(Pal.surface)
+        return "Сообщение"
     }
 }
 
@@ -281,6 +327,6 @@ struct CallsView: View {
             }
         }
         .background(Pal.surface)
-        .task { if let d = try? await API.get("/api/calls/mine") { calls = d.a("calls"); loaded = true } else { loaded = true } }
+        .task { if Store.demo { loaded = true; return }; if let d = try? await API.get("/api/calls/mine") { calls = d.a("calls") }; loaded = true }
     }
 }
