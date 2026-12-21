@@ -17,6 +17,11 @@ struct ProfileScreen: View {
     @State private var sheet: ProfileSheet? = nil
     @State private var storyStart: StoryStart? = nil
     @State private var shown: String? = nil
+    @State private var myGifts: [J] = []
+    @State private var archive: [J] = []
+    @State private var archiveSel: J? = nil
+    @State private var giftOpen: J? = nil
+    private var gifts: [J] { own && !myGifts.isEmpty ? myGifts : u.a("gifts") }
 
     private let tabs = ["Истории", "Подарки", "Медиа", "Голосовые", "Файлы", "Ссылки", "Музыка"]
     private var id: String { user.s("id") }
@@ -29,10 +34,15 @@ struct ProfileScreen: View {
             VStack(spacing: 0) {
                 cover
                 VStack(spacing: 2) {
-                    Text(u.s("name")).font(.system(size: 28, weight: .heavy)).foregroundColor(Pal.onSurface).multilineTextAlignment(.center).padding(.horizontal, 20)
+                    HStack(spacing: 8) {
+                        Text(u.s("name")).font(.system(size: 28, weight: .heavy)).foregroundColor(Pal.onSurface).multilineTextAlignment(.center)
+                        if u.b("bot") { Text("БОТ").font(.system(size: 11, weight: .bold)).foregroundColor(Pal.onPrimaryContainer).padding(.horizontal, 8).padding(.vertical, 2).background(Pal.primaryContainer, in: Capsule()) }
+                    }.padding(.horizontal, 20)
                     Text(own ? "в сети" : (u.b("online") ? "в сети" : "был(а) недавно")).font(.system(size: 15)).foregroundColor(own || u.b("online") ? Color(hex: "2FB36B") : Pal.onVariant)
                 }
-                tiles.padding(.top, 18)
+                if !own { tiles.padding(.top, 18) }
+                musicCard.padding(.top, 12)
+                channelCard.padding(.top, 12)
                 infoCard.padding(.top, 12)
                 tabBar.padding(.top, 14)
                 tabContent.padding(.top, 8)
@@ -47,6 +57,14 @@ struct ProfileScreen: View {
             MediaViewer(items: content.a("media").map { MediaItem(url: $0.s("url"), video: isVideoURL($0.s("url"))) }, index: max(0, content.a("media").firstIndex { $0.s("url") == b.id } ?? 0))
         }
         .task { await load() }
+        .confirmationDialog("История из архива", isPresented: Binding(get: { archiveSel != nil }, set: { if !$0 { archiveSel = nil } }), titleVisibility: .visible) {
+            Button("Опубликовать снова") { if let a = archiveSel { Task { _ = try? await API.post("/api/stories/archive/\(a.s("id"))/repost", ["hours": 24]); await load(); await st.refresh() } } }
+            Button("Удалить", role: .destructive) { if let a = archiveSel { Task { _ = try? await API.delete("/api/stories/archive/\(a.s("id"))"); await load() } } }
+            Button("Отмена", role: .cancel) {}
+        }
+        .sheet(item: Binding(get: { giftOpen.map { StrBox(id: $0.s("id")) } }, set: { if $0 == nil { giftOpen = nil } })) { _ in
+            if let g = giftOpen { GiftDetail(g: g, own: own) }
+        }
     }
 
     // MARK: cover
@@ -66,6 +84,7 @@ struct ProfileScreen: View {
                 .padding(5).background(Pal.pageBg, in: Circle()).shadow(color: .black.opacity(0.2), radius: 8, y: 3)
                 .overlay(alignment: .bottomTrailing) { if !own && u.b("online") { Circle().fill(Color(hex: "2FB36B")).frame(width: 20, height: 20).overlay(Circle().stroke(Pal.pageBg, lineWidth: 3)).offset(x: -8, y: -8) } }
         }
+        .overlay(alignment: .bottom) { wornGifts }
         .frame(height: 250)
         .overlay(alignment: .topLeading) {
             if !asTab { glassButton("arrow.left") { dismiss() }.padding(10) }
@@ -73,6 +92,22 @@ struct ProfileScreen: View {
         .overlay(alignment: .topTrailing) {
             if own { glassButton("pencil") { sheet = .edit }.padding(10) }
         }
+    }
+
+    private var worn: [J] { Array(gifts.filter { $0.b("pinned") }.prefix(4)) }
+    private var wornGifts: some View {
+        let spots: [(CGFloat, CGFloat)] = [(96, -6), (-96, -6), (84, -62), (-84, -62)]
+        return ZStack {
+            ForEach(Array(worn.enumerated()), id: \.offset) { i, g in
+                let m = g.o("model") ?? [:]
+                Button { giftOpen = g } label: {
+                    Group {
+                        if let url = API.url(m.s("img")), !m.s("img").isEmpty { AsyncImage(url: url) { x in x.resizable().scaledToFit() } placeholder: { Color.clear }.frame(width: 32, height: 32) }
+                        else { Text(m.s("emoji")).font(.system(size: 26)) }
+                    }.frame(width: 48, height: 48).background(Pal.pageBg, in: Circle()).shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+                }.buttonStyle(.plain).offset(x: spots[i].0, y: spots[i].1)
+            }
+        }.frame(height: 130, alignment: .bottom)
     }
 
     private func glassButton(_ icon: String, _ action: @escaping () -> Void) -> some View {
@@ -106,6 +141,38 @@ struct ProfileScreen: View {
         }.buttonStyle(BounceStyle())
     }
 
+    // MARK: pinned track and channel
+    @ViewBuilder private var musicCard: some View {
+        if let mc = u.o("musicCard"), let t = mc.o("track"), !t.s("url").isEmpty {
+            Button { player.play(t, in: tracks) } label: {
+                HStack(spacing: 12) {
+                    CoverThumb(url: t.s("cover"), size: 52, radius: 14)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t.s("title").isEmpty ? "Трек" : t.s("title")).font(.system(size: 16, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        Text(t.s("artist").isEmpty ? "hitchat" : t.s("artist")).font(.system(size: 13)).foregroundColor(.white.opacity(0.75)).lineLimit(1)
+                    }
+                    Spacer()
+                    Image(systemName: player.currentId == t.s("id") && player.playing ? "pause.fill" : "play.fill").font(.system(size: 22)).foregroundColor(.white)
+                }.padding(14).background(LinearGradient(colors: [Color(hex: mc.s("bg").isEmpty ? "6D4FE0" : String(mc.s("bg").drop(while: { $0 == "#" }))), Color(hex: "3B2A8F")], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+            }.buttonStyle(BounceStyle()).padding(.horizontal, 17)
+        }
+    }
+
+    @ViewBuilder private var channelCard: some View {
+        if let ch = u.o("channel"), !ch.s("id").isEmpty {
+            Button { Task { await st.refresh(); st.tab = 0; st.openChatId = ch.s("id"); dismiss() } } label: {
+                HStack(spacing: 12) {
+                    AvatarView(url: ch.s("avatar"), initials: String(ch.s("title").prefix(1)).uppercased(), color: ch.s("color").isEmpty ? "1e6fd9" : ch.s("color"), size: 50)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ch.s("title")).font(.system(size: 17, weight: .heavy)).foregroundColor(Pal.onSurface).lineLimit(1)
+                        Text("канал · \(ch.i("subscribers")) подписчиков").font(.system(size: 13)).foregroundColor(Pal.onVariant)
+                    }
+                    Spacer()
+                }.padding(14).card(RoundedRectangle(cornerRadius: 25, style: .continuous))
+            }.buttonStyle(BounceStyle()).padding(.horizontal, 17)
+        }
+    }
+
     // MARK: info card
     @ViewBuilder private var infoCard: some View {
         if !u.s("username").isEmpty || !u.s("about").isEmpty {
@@ -113,7 +180,8 @@ struct ProfileScreen: View {
                 if !u.s("username").isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("@" + u.s("username")).font(.system(size: 17, weight: .heavy)).foregroundColor(Pal.onSurface)
-                        Text("Имя пользователя").font(.system(size: 13)).foregroundColor(Pal.onVariant)
+                        let extra = u.a("usernames").map { $0.s("") }.filter { !$0.isEmpty }
+                        Text(extra.isEmpty ? "Основной username" : "Также " + extra.map { "@" + $0 }.joined(separator: ", ")).font(.system(size: 13)).foregroundColor(Pal.onVariant)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
                 }
                 if !u.s("about").isEmpty {
@@ -131,10 +199,10 @@ struct ProfileScreen: View {
     private var tabBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(0..<tabs.count, id: \.self) { i in
+                ForEach(own ? [0, 1, 6] : Array(0..<tabs.count), id: \.self) { i in
                     Button { tab = i } label: {
-                        Text(tabs[i]).font(.system(size: 15, weight: .semibold)).foregroundColor(tab == i ? Pal.onPrimaryContainer : Pal.onVariant)
-                            .padding(.horizontal, 16).frame(height: 36).background(tab == i ? Pal.primaryContainer : Color.clear).clipShape(Capsule())
+                        Text(tabs[i]).font(.system(size: 15, weight: .semibold)).foregroundColor(tab == i ? Pal.onPrimaryContainer : Pal.onVariant).lineLimit(1)
+                            .padding(.horizontal, 16).frame(maxWidth: own ? .infinity : nil).frame(height: 36).background(tab == i ? Pal.primaryContainer : Color.clear).clipShape(Capsule())
                     }.buttonStyle(.plain)
                 }
             }.padding(.horizontal, 17)
@@ -148,10 +216,20 @@ struct ProfileScreen: View {
 
     @ViewBuilder private var tabContent: some View {
         switch tab {
-        case 0: grid(content.a("stories"), "Историй пока нет") { s in
-            Button { storyStart = StoryStart(group: 0) } label: { StoryBackdrop(s: s).aspectRatio(0.72, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)) }.buttonStyle(.plain)
+        case 0: VStack(alignment: .leading, spacing: 10) {
+            grid(content.a("stories"), "Историй пока нет") { s in
+                Button { storyStart = StoryStart(group: 0) } label: { StoryBackdrop(s: s).aspectRatio(0.72, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)) }.buttonStyle(.plain)
+            }
+            if own {
+                Text("Архив историй").font(.system(size: 16, weight: .heavy)).foregroundColor(Pal.onSurface).padding(.horizontal, 21).padding(.top, 6)
+                Text("Истории, которые закончились, сохраняются здесь. Их можно опубликовать снова.").font(.system(size: 13)).foregroundColor(Pal.onVariant).padding(.horizontal, 21)
+                if archive.isEmpty { Text("В архиве пока пусто").font(.system(size: 14)).foregroundColor(Pal.onVariant).padding(.horizontal, 21) }
+                else { grid(archive, "") { s in
+                    Button { archiveSel = s } label: { StoryBackdrop(s: s).aspectRatio(0.72, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)).opacity(0.6) }.buttonStyle(.plain)
+                } }
+            }
         }
-        case 1: grid(u.a("gifts"), "Подарков пока нет") { g in giftCell(g) }
+        case 1: grid(gifts, "Подарков пока нет") { g in Button { giftOpen = g } label: { giftCell(g) }.buttonStyle(.plain) }
         case 2: grid(content.a("media"), "Медиа пока нет") { m in
             Button { shown = m.s("url") } label: {
                 AsyncImage(url: API.url(m.s("url"))) { i in i.resizable().scaledToFill() } placeholder: { Pal.containerHigh }
@@ -232,6 +310,10 @@ struct ProfileScreen: View {
     private func load() async {
         if Store.demo { content = Demo.profileContent; tracks = []; return }
         if let c = try? await API.get("/api/users/\(id)/profile-content") { content = c }
+        if own {
+            if let m = try? await API.get("/api/market") { myGifts = m.a("myGifts") }
+            if let a = try? await API.get("/api/stories/archive") { archive = a.a("stories") }
+        }
         if let t = try? await API.get(own ? "/api/music/mine" : "/api/users/\(id)/music") { tracks = t.a("tracks").map { var x = $0; if x["id"] == nil { x["id"] = x.s("url") }; return x } }
         if !own, let c = try? await API.get("/api/contacts") { isContact = c.a("users").contains { $0.s("id") == id } }
     }
@@ -271,4 +353,26 @@ struct ProfilePage: View {
 struct UserProfileView: View {
     let user: J
     var body: some View { ProfileScreen(user: user) }
+}
+
+/// Gift page: big card, name, number, rarity of each part.
+struct GiftDetail: View {
+    let g: J
+    let own: Bool
+    var body: some View {
+        let b = g.o("backdrop") ?? [:], m = g.o("model") ?? [:], y = g.o("symbol") ?? [:]
+        VStack(spacing: 16) {
+            GiftCard(g: g).frame(width: 200, height: 200).padding(.top, 24)
+            Text("\(g.s("name")) #\(g.i("number"))").font(.system(size: 22, weight: .heavy)).foregroundColor(Pal.onSurface)
+            VStack(spacing: 0) {
+                row("Модель", m.s("name"), m.i("pct")); Divider()
+                row("Фон", b.s("name"), b.i("pct")); Divider()
+                row("Узор", y.s("name"), y.i("pct"))
+            }.padding(.horizontal, 16).card(RoundedRectangle(cornerRadius: 22, style: .continuous)).padding(.horizontal, 17)
+            Spacer()
+        }.frame(maxWidth: .infinity).background(PageBackground()).presentationDetents([.medium, .large])
+    }
+    private func row(_ k: String, _ v: String, _ pct: Int) -> some View {
+        HStack { Text(k).foregroundColor(Pal.onVariant); Spacer(); Text(v.isEmpty ? "—" : v).foregroundColor(Pal.onSurface).fontWeight(.semibold); if pct > 0 { Text("\(pct)%").font(.system(size: 12)).foregroundColor(Pal.onVariant) } }.padding(.vertical, 12)
+    }
 }

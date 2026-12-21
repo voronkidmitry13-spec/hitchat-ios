@@ -90,6 +90,8 @@ struct ChatsView: View {
             .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $sheet) { k in NewChatSheet(kind: k) { id in goTo(id) } }
             .onChange(of: q) { v in search(v) }
+            .onChange(of: st.openChatId) { _ in pickup() }
+            .onAppear { pickup() }
             .confirmationDialog(confirm?.0 == "delete" ? "Удалить чат?" : "Очистить историю?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible) {
                 Button(confirm?.0 == "delete" ? "Удалить" : "Очистить", role: .destructive) { if let c = confirm { act(c.1, c.0) } }
             }
@@ -176,6 +178,7 @@ struct ChatsView: View {
     }
 
     private func openChat(_ c: J) { open = c; pushed = true }
+    private func pickup() { if let id = st.openChatId { st.openChatId = nil; goTo(id) } }
 
     private func goTo(_ id: String) {
         Task {

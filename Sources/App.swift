@@ -31,6 +31,7 @@ final class Store: ObservableObject {
     @Published var messages: [String: [J]] = [:]
     @Published var offline = false
     @Published var tab = 0
+    @Published var openChatId: String? = nil   // set to open a chat from anywhere (the chats list picks it up)
     @Published var stories: [J] = []
     @Published var folders: [J] = []
     @Published var depth = 0   // number of pushed screens: the bottom bar hides while it is above zero
