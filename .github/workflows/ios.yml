@@ -10,6 +10,14 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
+      - name: App icon from the site logo
+        run: |
+          D=Sources/Assets.xcassets/AppIcon.appiconset
+          mkdir -p $D
+          curl -fsSL https://hitchat.fun/assets/hitchat-logo.png -o logo.png
+          sips -z 820 820 logo.png --out logo-s.png >/dev/null
+          sips -s format png -p 1024 1024 logo-s.png --out $D/icon.png >/dev/null
+          printf '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > $D/Contents.json
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
