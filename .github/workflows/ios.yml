@@ -1,0 +1,39 @@
+name: Unsigned IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild -project Hitchat.xcodeproj -scheme Hitchat -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | tail -n 60
+      - name: Package unsigned IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Hitchat.app Payload/
+          zip -qry hitchat-unsigned.ipa Payload
+          ls -la hitchat-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hitchat-unsigned-ipa
+          path: hitchat-unsigned.ipa
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest hitchat-unsigned.ipa --title "hitchat for iOS (unsigned IPA)" --notes "Unsigned IPA. Install with Sideloadly / AltStore / TrollStore. Built from $GITHUB_SHA."

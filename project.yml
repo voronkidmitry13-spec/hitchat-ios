@@ -1,0 +1,32 @@
+name: Hitchat
+options:
+  bundleIdPrefix: fun.hitchat
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Hitchat:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: hitchat
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        NSPhotoLibraryUsageDescription: Чтобы прикреплять фото и видео к записям
+        NSMicrophoneUsageDescription: Для голосовых сообщений и звонков
+        NSCameraUsageDescription: Для фото и видеозвонков
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fun.hitchat.ios
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
