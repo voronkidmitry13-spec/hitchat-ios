@@ -136,24 +136,24 @@ struct ChatView: View {
 
     // MARK: header / search
     private var header: some View {
-        HStack(spacing: 10) {
-            RoundIconButton(icon: "arrow.left", size: 46) { dismiss() }
+        HStack(spacing: 8) {
+            RoundIconButton(icon: "arrow.left", size: 42) { dismiss() }
             Button { info = true } label: {
-                HStack(spacing: 12) {
-                    AvatarView(url: cur.s("avatar"), initials: cur.s("initials"), color: cur.s("color"), size: 44)
+                HStack(spacing: 10) {
+                    ChatAvatar(c: cur, size: 38)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(cur.s("title")).font(.system(size: 18, weight: .bold)).foregroundColor(Pal.onSurface).lineLimit(1)
+                        Text(cur.s("title")).font(.system(size: 17, weight: .bold)).foregroundColor(Pal.onSurface).lineLimit(1)
                         Text(subtitle).font(.system(size: 13)).foregroundColor(typing ? Pal.primary : Pal.onVariant).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 8).padding(.vertical, 5).glass(Capsule())
             }.buttonStyle(.plain)
+            if cur.s("type") == "private" && peer?.b("bot") != true {
+                RoundIconButton(icon: "phone.fill", size: 40) { CallManager.shared.start(chatId: id, video: false) }.accessibilityIdentifier("call-audio")
+                RoundIconButton(icon: "video.fill", size: 40) { CallManager.shared.start(chatId: id, video: true) }.accessibilityIdentifier("call-video")
+            }
             Menu {
-                if cur.s("type") == "private" {
-                    Button { CallManager.shared.start(chatId: id, video: false) } label: { Label("Позвонить", systemImage: "phone") }
-                    Button { CallManager.shared.start(chatId: id, video: true) } label: { Label("Видеозвонок", systemImage: "video") }
-                }
                 Button { info = true } label: { Label("Информация", systemImage: "info.circle") }
                 Button { withAnimation { searching.toggle(); if !searching { find = "" } } } label: { Label("Поиск по чату", systemImage: "magnifyingglass") }
                 Button { chatAct("pin") } label: { Label(cur.b("pinned") ? "Открепить" : "Закрепить", systemImage: "pin") }
@@ -162,7 +162,7 @@ struct ChatView: View {
                 Button(role: .destructive) { chatAct("clear") } label: { Label("Очистить историю", systemImage: "eraser") }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 19, weight: .semibold)).foregroundColor(Pal.onSurface)
-                    .frame(width: 46, height: 46).glass(Circle())
+                    .frame(width: 40, height: 40).glass(Circle())
             }
         }.padding(.horizontal, 10).padding(.vertical, 6)
     }
@@ -216,6 +216,7 @@ struct ChatView: View {
         let mine = m.s("from") == meId
         return Bubble(m: m, mine: mine, all: all, meId: meId,
                       react: { e in react(m, e) }, vote: { i in vote(m, i) }, check: { i in check(m, i) }, open: { u in viewer = u })
+            .swipeToReply { reply = m; editing = nil; focus = true }
             .contextMenu { menu(m, mine) }
     }
 
@@ -459,11 +460,12 @@ struct Bubble: View {
             VStack(alignment: .leading, spacing: 5) {
                 if let f = m["fwd"] as? J { Label("Переслано от " + (f.s("name").isEmpty ? "пользователя" : f.s("name")), systemImage: "arrowshape.turn.up.right").font(.system(size: 13, weight: .semibold)).foregroundColor(sub) }
                 if let rid = m["replyTo"] as? String, let r = all.first(where: { $0.s("id") == rid }) { quote(r) }
+                if let c = m["call"] as? J { callCard(c) }
                 attachment
                 if let p = m["poll"] as? J { pollView(p) }
                 if let l = m["list"] as? J { listView(l) }
                 if let g = m["geo"] as? J { geoView(g) }
-                if !m.s("text").isEmpty { Text(linkified(m.s("text"))).font(.system(size: 18)).tint(mine ? .white : Pal.primary) }
+                if !m.s("text").isEmpty && m["call"] == nil { Text(linkified(m.s("text"))).font(.system(size: 18)).tint(mine ? .white : Pal.primary) }
                 reactions
                 HStack(spacing: 4) {
                     Spacer(minLength: 0)
@@ -507,7 +509,16 @@ struct Bubble: View {
             } else if t.hasPrefix("audio") || u.range(of: "\\.(m4a|mp3|ogg|wav|aac|flac|opus)$", options: [.regularExpression, .caseInsensitive]) != nil {
                 AudioBubble(url: u, title: a.b("voice") ? "Голосовое сообщение" : (a.s("title").isEmpty ? n : a.s("title")), mine: mine)
             } else if let url = API.url(u) {
-                Link(destination: url) { Label(n.isEmpty ? "Файл" : n, systemImage: "doc.fill").font(.system(size: 16)).foregroundColor(fg) }
+                Link(destination: url) {
+                    HStack(spacing: 12) {
+                        Image(systemName: fileIcon(n.isEmpty ? u : n)).font(.system(size: 22)).foregroundColor(mine ? Pal.primary : Pal.onPrimary)
+                            .frame(width: 46, height: 46).background(mine ? Pal.onPrimary : Pal.primary).clipShape(Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(n.isEmpty ? "Файл" : n).font(.system(size: 16, weight: .semibold)).foregroundColor(fg).lineLimit(2)
+                            Text(sizeString(a.i("size")) + (u.split(separator: ".").last.map { " · " + $0.uppercased() } ?? "")).font(.system(size: 13)).foregroundColor(sub)
+                        }
+                    }.frame(minWidth: 200, alignment: .leading)
+                }
             }
         }
     }
@@ -529,6 +540,19 @@ struct Bubble: View {
                 }
             }
         }
+    }
+
+    private func callCard(_ c: J) -> some View {
+        let missed = ["rejected", "cancelled", "missed"].contains(c.s("status")) || c.i("duration") == 0
+        let video = c.s("mode") == "video"
+        return HStack(spacing: 12) {
+            Image(systemName: video ? "video.fill" : (mine ? "phone.arrow.up.right.fill" : "phone.arrow.down.left.fill"))
+                .font(.system(size: 20)).foregroundColor(.white).frame(width: 44, height: 44).background(missed ? Color(hex: "E5457A") : Color(hex: "22B573")).clipShape(Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(m.s("text").isEmpty ? (video ? "Видеозвонок" : "Аудиозвонок") : m.s("text")).font(.system(size: 17, weight: .semibold)).foregroundColor(fg)
+                Text(mine ? "Исходящий" : "Входящий").font(.system(size: 13)).foregroundColor(sub)
+            }
+        }.frame(minWidth: 190, alignment: .leading)
     }
 
     private func pollView(_ p: J) -> some View {
@@ -570,6 +594,21 @@ struct Bubble: View {
         }
     }
 }
+
+func fileIcon(_ name: String) -> String {
+    let e = name.split(separator: ".").last.map { $0.lowercased() } ?? ""
+    switch e {
+    case "pdf": return "doc.richtext.fill"
+    case "zip", "rar", "7z", "gz": return "doc.zipper"
+    case "mp3", "m4a", "wav", "flac", "ogg": return "music.note"
+    case "xls", "xlsx", "csv": return "tablecells.fill"
+    case "doc", "docx", "txt", "rtf": return "doc.text.fill"
+    case "apk", "ipa": return "shippingbox.fill"
+    default: return "doc.fill"
+    }
+}
+
+func sizeString(_ b: Int) -> String { b <= 0 ? "" : b > 1_048_576 ? String(format: "%.1f МБ", Double(b) / 1_048_576) : "\(max(1, b / 1024)) КБ" }
 
 struct AudioBubble: View {
     let url: String

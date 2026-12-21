@@ -32,6 +32,7 @@ final class Store: ObservableObject {
     @Published var offline = false
     @Published var tab = 0
     @Published var stories: [J] = []
+    @Published var folders: [J] = []
     @Published var depth = 0   // number of pushed screens: the bottom bar hides while it is above zero
     static let demo = ProcessInfo.processInfo.arguments.contains("-demo")
     private var poll: Task<Void, Never>?
@@ -65,6 +66,7 @@ final class Store: ObservableObject {
             me = d.o("currentUser") ?? [:]
             chats = d.a("chats")
             contacts = d.a("contacts")
+            folders = d.a("folders")
             if let m = d["messages"] as? [String: [J]] { messages = m }
             loggedIn = true; offline = false
         } catch let e as API.Err where e.status == 401 {

@@ -182,22 +182,34 @@ struct HomeBar: View {
     @EnvironmentObject var st: Store
     let unread: Bool
     private let items: [(String, String)] = [("Чаты", "bubble.left.and.bubble.right.fill"), ("Друзья", "person.2.fill"), ("Стена", "newspaper.fill"), ("Звонки", "phone.fill"), ("Настройки", "gearshape.fill")]
+
     var body: some View {
+        // the labelled version if it fits, otherwise only icons (the active one stays a filled capsule)
+        ViewThatFits(in: .horizontal) {
+            bar(labels: true)
+            bar(labels: false)
+        }
+        .padding(.horizontal, 12).padding(.bottom, 6)
+    }
+
+    private func bar(labels: Bool) -> some View {
         HStack(spacing: 2) {
             ForEach(0..<items.count, id: \.self) { i in
                 let on = tab == i
                 Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { tab = i } } label: {
                     HStack(spacing: 5) {
                         Image(systemName: items[i].1).font(.system(size: 19, weight: .semibold))
-                        if on { Text(items[i].0).font(.system(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7) }
+                        if on && labels { Text(items[i].0).font(.system(size: 13, weight: .bold)).lineLimit(1).fixedSize() }
                     }
                     .foregroundColor(on ? Pal.onPrimary : Pal.onVariant)
-                    .padding(.horizontal, on ? 12 : 0)
-                    .frame(minWidth: 38, maxWidth: on ? .infinity : 38).frame(height: 42)
+                    .padding(.horizontal, on ? 13 : 0)
+                    .frame(minWidth: 40).frame(height: 42)
                     .background(on ? Pal.primary.opacity(0.92) : Color.clear).clipShape(Capsule())
                     .overlay(alignment: .topTrailing) { if i == 0 && unread && !on { Circle().fill(Pal.error).frame(width: 10, height: 10).offset(x: -2, y: 4) } }
-                }.buttonStyle(.plain).layoutPriority(on ? 1 : 0).accessibilityIdentifier("tab\(i)")
+                }.buttonStyle(.plain).accessibilityIdentifier("tab\(i)")
+                if i < items.count - 1 { Spacer(minLength: 0) }
             }
+            Spacer(minLength: 0)
             Button { withAnimation { tab = 5 } } label: {
                 AvatarView(url: st.me.s("avatar"), initials: initialsOf(st.me.s("name")), color: st.me.s("color"), size: 40)
                     .overlay(Circle().stroke(tab == 5 ? Pal.primary : Color.clear, lineWidth: 3))
@@ -206,7 +218,6 @@ struct HomeBar: View {
         .padding(.horizontal, 8).frame(height: 56).frame(maxWidth: .infinity)
         .glass(Capsule())
         .shadow(color: .black.opacity(0.10), radius: 14, y: 4)
-        .padding(.horizontal, 12).padding(.bottom, 6)
     }
 }
 

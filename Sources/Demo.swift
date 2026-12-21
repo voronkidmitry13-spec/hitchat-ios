@@ -22,7 +22,10 @@ enum Demo {
             ["id": "m1", "from": "u1", "text": "Привет! Как дела?", "createdAt": now, "reactions": [:] as J],
             ["id": "m2", "from": "me", "text": "Отлично, делаю iOS-версию", "createdAt": now, "reactions": ["❤️": ["u1"]] as J],
             ["id": "m3", "from": "u1", "text": "Предлагаю начать огонёк", "createdAt": now, "replyTo": "m2", "reactions": [:] as J],
-            ["id": "m4", "from": "me", "text": "Давай", "createdAt": now, "edited": true, "reactions": [:] as J]
+            ["id": "m4", "from": "me", "text": "Давай", "createdAt": now, "edited": true, "reactions": [:] as J],
+            ["id": "m5", "from": "u1", "text": "Пропущенный аудиозвонок", "createdAt": now, "call": ["mode": "audio", "status": "missed", "duration": 0] as J, "reactions": [:] as J],
+            ["id": "m6", "from": "me", "text": "Аудиозвонок · 2:41", "createdAt": now, "call": ["mode": "audio", "status": "ended", "duration": 161] as J, "reactions": [:] as J],
+            ["id": "m7", "from": "u1", "text": "", "createdAt": now, "attachment": ["name": "договор аренды.pdf", "url": "/uploads/x.pdf", "size": 245760, "type": "application/pdf"] as J, "reactions": [:] as J]
         ]
         st.contacts = [
             ["id": "u1", "name": "Алиса", "username": "alice", "color": "#C2185B", "avatar": ""],
@@ -34,6 +37,8 @@ enum Demo {
              "author": ["id": uid, "name": name, "avatar": "", "color": color] as J]
         }
         st.stories = [story("s1", "u1", "Алиса", "#C2185B", "Привет из истории!", viewed: false), story("s2", "u2", "Эрик Мороз", "#F9A825", "Закат", viewed: true), story("s3", "me", "Дмитрий Воронков", "#6D4FE0", "Моя первая история", viewed: true)]
+        st.folders = [["id": "f_work", "name": "Работа", "emoji": "💼", "hidden": false, "types": ["group"], "unreadOnly": false, "chats": [] as [String]] as J,
+                      ["id": "f_friends", "name": "Друзья", "emoji": "", "hidden": false, "types": ["private"], "unreadOnly": false, "chats": [] as [String]] as J]
         st.loggedIn = true
     }
 

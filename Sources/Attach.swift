@@ -175,7 +175,7 @@ struct GalleryTab: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
                         ForEach(g.assets, id: \.localIdentifier) { a in
                             let sel = picked.firstIndex(of: a.localIdentifier)
-                            AssetThumb(asset: a).aspectRatio(1, contentMode: .fit)
+                            Color.clear.aspectRatio(1, contentMode: .fit).overlay(AssetThumb(asset: a)).clipped()
                                 .overlay(alignment: .topTrailing) {
                                     ZStack {
                                         Circle().fill(sel != nil ? Pal.primary : Color.black.opacity(0.25)).frame(width: 24, height: 24).overlay(Circle().stroke(.white, lineWidth: 1.5))

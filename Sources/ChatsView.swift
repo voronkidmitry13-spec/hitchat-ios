@@ -11,17 +11,13 @@ struct ChatsView: View {
     @State private var sheet: NewKind? = nil
     @State private var confirm: (String, String)? = nil
 
-    private let folders = ["Все", "Личные", "Группы", "Каналы", "Архив"]
+    private var customFolders: [J] { st.folders.filter { $0.s("id").hasPrefix("f_") && !$0.b("hidden") } }
 
     private var list: [Box] {
         var l = st.chats
-        l = l.filter { folder == 4 ? $0.b("archived") : !$0.b("archived") }
-        switch folder {
-        case 1: l = l.filter { $0.s("type") == "private" || $0.s("type") == "saved" }
-        case 2: l = l.filter { $0.s("type") == "group" }
-        case 3: l = l.filter { $0.s("type") == "channel" }
-        default: break
-        }
+        if folder == -1 { l = l.filter { $0.b("archived") }
+        } else if folder == 0 { l = l.filter { !$0.b("archived") }
+        } else if folder - 1 < customFolders.count { let f = customFolders[folder - 1]; l = l.filter { folderMatches(f, $0) } }
         if !q.isEmpty { l = l.filter { $0.s("title").localizedCaseInsensitiveContains(q) } }
         return l.map(Box.init)
     }
@@ -32,8 +28,17 @@ struct ChatsView: View {
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
                         LogoView(size: 46)
-                        Text("hitchat").font(.system(size: 30, weight: .bold)).foregroundColor(Pal.onSurface)
+                        if st.offline {
+                            ProgressView().padding(.trailing, 2)
+                            Text("Соединение…").font(.system(size: 26, weight: .bold)).foregroundColor(Pal.onSurface)
+                        } else {
+                            Text("hitchat").font(.system(size: 30, weight: .bold)).foregroundColor(Pal.onSurface)
+                        }
                         Spacer()
+                        Button { folder = folder == -1 ? 0 : -1 } label: {
+                            Image(systemName: "archivebox").font(.system(size: 18, weight: .semibold)).foregroundColor(folder == -1 ? Pal.onPrimary : Pal.onSurface)
+                                .frame(width: 42, height: 42).background(folder == -1 ? Pal.primary : Color.clear, in: Circle()).glass(Circle())
+                        }.buttonStyle(.plain)
                     }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
 
                     HStack(spacing: 12) {
@@ -85,19 +90,27 @@ struct ChatsView: View {
         }
     }
 
-    private var folderBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(0..<folders.count, id: \.self) { i in
-                    Button { folder = i } label: {
-                        Text(folders[i]).font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(folder == i ? Pal.onPrimaryContainer : Pal.onVariant)
-                            .padding(.horizontal, 16).frame(height: 36)
-                            .background(folder == i ? Pal.primaryContainer : Color.clear).clipShape(Capsule())
-                    }.buttonStyle(.plain)
-                }
-            }.padding(.horizontal, 16)
-        }.padding(.bottom, 6)
+    @ViewBuilder private var folderBar: some View {
+        if !customFolders.isEmpty && folder != -1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    chip(0, "Все")
+                    ForEach(Array(customFolders.enumerated()), id: \.offset) { i, f in
+                        let n = st.chats.filter { folderMatches(f, $0) && $0.i("unread") > 0 }.count
+                        chip(i + 1, (f.s("emoji").isEmpty ? "" : f.s("emoji") + " ") + f.s("name") + (n > 0 ? " · \(n)" : ""))
+                    }
+                }.padding(.horizontal, 16)
+            }.padding(.bottom, 6)
+        } else if folder == -1 {
+            Text("Архив").font(.system(size: 15, weight: .semibold)).foregroundColor(Pal.onVariant).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.bottom, 4)
+        }
+    }
+
+    private func chip(_ i: Int, _ title: String) -> some View {
+        Button { folder = i } label: {
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(folder == i ? Pal.onPrimaryContainer : Pal.onVariant)
+                .padding(.horizontal, 16).frame(height: 36).background(folder == i ? Pal.primaryContainer : Color.clear).clipShape(Capsule())
+        }.buttonStyle(.plain)
     }
 
     @ViewBuilder private var remoteResults: some View {
@@ -260,7 +273,7 @@ struct ChatRow: View {
     let c: J
     var body: some View {
         HStack(spacing: 14) {
-            AvatarView(url: c.s("avatar"), initials: c.s("initials"), color: c.s("color"), size: 56)
+            ChatAvatar(c: c, size: 56)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(c.s("title")).font(.system(size: 18, weight: .semibold)).foregroundColor(Pal.onSurface).lineLimit(1)

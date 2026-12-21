@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-enum SPage: Hashable { case profile, wallet, coins, mining, music, appearance, about, notifications, privacy, chats, data, devices, accounts }
+enum SPage: Hashable { case folders, profile, wallet, coins, mining, music, appearance, about, notifications, privacy, chats, data, devices, accounts }
 
 struct SettingsView: View {
     @EnvironmentObject var st: Store
@@ -39,6 +39,7 @@ struct SettingsView: View {
                     SectionLabel("Внешний вид и чаты")
                     SectionCard {
                         NavRow(icon: "paintpalette.fill", color: Color(hex: "6D4FE0"), title: "Оформление", subtitle: "Тема и цвет приложения") { path.append(.appearance) }
+                        NavRow(icon: "folder.fill", color: Color(hex: "16A9A1"), title: "Папки", subtitle: "Свои вкладки, чаты в папках") { path.append(.folders) }
                         NavRow(icon: "bubble.left.fill", color: Color(hex: "22B573"), title: "Чаты", subtitle: "Отправка по Enter, размер текста") { path.append(.chats) }
                         NavRow(icon: "bell.fill", color: Color(hex: "F58A2B"), title: "Уведомления", subtitle: "Звук и текст сообщений") { path.append(.notifications) }
                         NavRow(icon: "externaldrive.fill", color: Color(hex: "5C6BC0"), title: "Данные и память", subtitle: "Автозагрузка медиа, экономия трафика") { path.append(.data) }
@@ -64,6 +65,7 @@ struct SettingsView: View {
                 case .profile: ProfileSettings()
                 case .wallet: WalletPage()
                 case .coins: CoinsPage()
+                case .folders: FoldersPage()
                 case .notifications: SettingsSectionPage(section: "notifications", title: "Уведомления")
                 case .privacy: SettingsSectionPage(section: "privacy", title: "Приватность")
                 case .chats: SettingsSectionPage(section: "chats", title: "Чаты")
@@ -123,10 +125,10 @@ struct ProfileSettings: View {
             SectionCard { TextField("username", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled().font(.system(size: 18)).padding(18) }
             SectionLabel("Цвет профиля")
             SectionCard {
-                HStack(spacing: 12) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 14) {
                     ForEach(colors, id: \.self) { c in
                         Button { save(["color": c]) } label: {
-                            Circle().fill(Color(hex: c)).frame(width: 32, height: 32)
+                            Circle().fill(Color(hex: c)).frame(width: 42, height: 42)
                                 .overlay(Circle().stroke(Pal.onSurface, lineWidth: st.me.s("color").lowercased() == c.lowercased() ? 3 : 0))
                         }.buttonStyle(.plain)
                     }
