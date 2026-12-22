@@ -51,7 +51,7 @@ struct ProfileScreen: View {
         }
         .background(PageBackground())
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(item: $sheet) { s in sheetView(s) }
+        .fullScreenCover(item: $sheet) { s in sheetView(s) }
         .fullScreenCover(item: $storyStart) { v in StoryViewer(groups: myGroups, startGroup: v.group) }
         .fullScreenCover(item: Binding(get: { shown.map { StrBox(id: $0) } }, set: { if $0 == nil { shown = nil } })) { b in
             MediaViewer(items: content.a("media").map { MediaItem(url: $0.s("url"), video: isVideoURL($0.s("url"))) }, index: max(0, content.a("media").firstIndex { $0.s("url") == b.id } ?? 0))
@@ -62,7 +62,7 @@ struct ProfileScreen: View {
             Button("Удалить", role: .destructive) { if let a = archiveSel { Task { _ = try? await API.delete("/api/stories/archive/\(a.s("id"))"); await load() } } }
             Button("Отмена", role: .cancel) {}
         }
-        .sheet(item: Binding(get: { giftOpen.map { StrBox(id: $0.s("id")) } }, set: { if $0 == nil { giftOpen = nil } })) { _ in
+        .fullScreenCover(item: Binding(get: { giftOpen.map { StrBox(id: $0.s("id")) } }, set: { if $0 == nil { giftOpen = nil } })) { _ in
             if let g = giftOpen { GiftDetail(g: g, own: own) }
         }
     }
@@ -353,6 +353,7 @@ struct GiftDetail: View {
     let own: Bool
     var body: some View {
         let b = g.o("backdrop") ?? [:], m = g.o("model") ?? [:], y = g.o("symbol") ?? [:]
+        AppPage(title: "\(g.s("name")) #\(g.i("number"))") {
         VStack(spacing: 16) {
             GiftCard(g: g).frame(width: 200, height: 200).padding(.top, 24)
             Text("\(g.s("name")) #\(g.i("number"))").font(.system(size: 22, weight: .heavy)).foregroundColor(Pal.onSurface)
@@ -362,7 +363,8 @@ struct GiftDetail: View {
                 row("Узор", y.s("name"), y.i("pct"))
             }.padding(.horizontal, 16).card(RoundedRectangle(cornerRadius: 22, style: .continuous)).padding(.horizontal, 17)
             Spacer()
-        }.frame(maxWidth: .infinity).background(PageBackground()).presentationDetents([.medium, .large])
+        }.frame(maxWidth: .infinity)
+        }
     }
     private func row(_ k: String, _ v: String, _ pct: Int) -> some View {
         HStack { Text(k).foregroundColor(Pal.onVariant); Spacer(); Text(v.isEmpty ? "—" : v).foregroundColor(Pal.onSurface).fontWeight(.semibold); if pct > 0 { Text("\(pct)%").font(.system(size: 12)).foregroundColor(Pal.onVariant) } }.padding(.vertical, 12)

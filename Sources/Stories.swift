@@ -77,7 +77,7 @@ struct StoriesBar: View {
             }.padding(.horizontal, 16).padding(.vertical, 6)
         }
         .fullScreenCover(item: $viewer) { v in StoryViewer(groups: groups, startGroup: v.group) }
-        .sheet(isPresented: $creating) { NewStorySheet() }
+        .fullScreenCover(isPresented: $creating) { NewStorySheet() }
     }
 
     enum Ring { case none, active, gray }
@@ -247,6 +247,7 @@ struct NewStorySheet: View {
 
     var body: some View {
         NavigationStack {
+            AppPage(title: "Новая история", action: busy ? "…" : "Опубликовать", actionDisabled: busy || (media == nil && text.trimmingCharacters(in: .whitespaces).isEmpty), onAction: { publish() }) {
             VStack(spacing: 14) {
                 ZStack {
                     LinearGradient(colors: [Color(hex: storyPalettes[pal].0), Color(hex: storyPalettes[pal].1)], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -278,11 +279,7 @@ struct NewStorySheet: View {
                 if !err.isEmpty { Text(err).foregroundColor(Pal.error).font(.footnote) }
                 Spacer()
             }
-            .padding(.top, 10).background(PageBackground())
-            .navigationTitle("Новая история").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button(busy ? "…" : "Опубликовать") { publish() }.disabled(busy || (media == nil && text.trimmingCharacters(in: .whitespaces).isEmpty)) }
+            .padding(.top, 10)
             }
             .onChange(of: pick) { it in load(it) }
         }

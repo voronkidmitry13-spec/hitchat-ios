@@ -139,7 +139,7 @@ struct MainShell: View {
             }
         }
         .background(PageBackground())
-        .sheet(isPresented: $fullPlayer) { FullPlayerView().environmentObject(player) }
+        .fullScreenCover(isPresented: $fullPlayer) { FullPlayerView().environmentObject(player) }
         .fullScreenCover(isPresented: Binding(get: { call.phase != .idle }, set: { _ in })) { CallView(call: call) }
         .overlay { MiniAppHost() }
         .environment(\.openURL, inAppOpenURL)

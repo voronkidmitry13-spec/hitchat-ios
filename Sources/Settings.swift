@@ -90,7 +90,9 @@ struct SubPage<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(title: title, back: { dismiss() })
-            ScrollView { VStack(spacing: 10) { content }.padding(.top, 8).padding(.bottom, 40) }
+            GeometryReader { geo in
+                ScrollView { VStack(spacing: 10) { content }.frame(width: geo.size.width).padding(.top, 8).padding(.bottom, 40) }
+            }
         }
         .background(PageBackground()).toolbar(.hidden, for: .navigationBar)
         .onAppear { st.depth += 1 }.onDisappear { st.depth = max(0, st.depth - 1) }
@@ -180,31 +182,38 @@ struct ProfileSettings: View {
 struct MusicSettingsPage: View {
     var body: some View {
         SubPage(title: "Музыка") {
-            ForEach(playerOpts) { o in
-                SectionLabel(o.title)
-                SectionCard {
-                    ForEach(o.values, id: \.0) { v in OptRow(opt: o, value: v.0, name: v.1) }
-                }
+            ForEach(playerOpts) { o in OptSection(opt: o) }
+        }
+    }
+}
+
+struct OptSection: View {
+    let opt: PlayerOpt
+    @AppStorage var cur: String
+    init(opt: PlayerOpt) { self.opt = opt; _cur = AppStorage(wrappedValue: opt.def, opt.key) }
+    var body: some View {
+        VStack(spacing: 10) {
+            SectionLabel(opt.title)
+            SectionCard {
+                ForEach(opt.values, id: \.0) { v in OptRow(opt: opt, name: v.1, value: v.0, on: cur == v.0) { cur = v.0 } }
             }
         }
     }
 }
 
 struct OptRow: View {
-    let opt: PlayerOpt, value: String, name: String
-    @State private var tick = 0
+    let opt: PlayerOpt, name: String, value: String
+    let on: Bool
+    let pick: () -> Void
     var body: some View {
-        let on = (UserDefaults.standard.string(forKey: opt.key) ?? opt.def) == value
-        Button {
-            UserDefaults.standard.set(value, forKey: opt.key); tick += 1
-        } label: {
+        Button(action: pick) {
             HStack(spacing: 14) {
                 if opt.key == PL.slider { SeekBar(p: 0.45, kind: value, interactive: false).frame(width: 110, height: 34) }
                 Text(name).font(.system(size: 17, weight: on ? .bold : .regular)).foregroundColor(Pal.onSurface)
                 Spacer()
                 if on { Image(systemName: "checkmark").foregroundColor(Pal.primary).font(.system(size: 17, weight: .bold)) }
             }.padding(.horizontal, 18).padding(.vertical, 12).contentShape(Rectangle())
-        }.buttonStyle(.plain).id(tick)
+        }.buttonStyle(.plain)
     }
 }
 

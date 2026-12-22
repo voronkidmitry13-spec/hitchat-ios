@@ -21,7 +21,7 @@ struct MarkedName: View {
     var body: some View {
         HStack(spacing: 4) {
             if badge { mark("hitchat-badge.png", round: true) }
-            Text(name)
+            Text(name).lineLimit(1).minimumScaleFactor(0.7)
             if !emojiUrl.isEmpty, let u = API.url(emojiUrl) {
                 AsyncImage(url: u) { i in i.resizable().scaledToFit() } placeholder: { Color.clear }.frame(width: m, height: m)
             } else if !emoji.isEmpty && !emoji.hasPrefix(":ce-") { Text(emoji) }

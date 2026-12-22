@@ -312,12 +312,12 @@ struct FullPlayerView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 16) {
-            Button { p.shuffle.toggle() } label: { Image(systemName: "shuffle").foregroundColor(p.shuffle ? Pal.primary : Pal.onVariant) }.frame(width: 40)
-            Button { p.step(-1) } label: { Image(systemName: "backward.fill").font(.system(size: 24)).foregroundColor(Pal.onSurface).frame(width: 68, height: 56).background(Pal.secondaryContainer).clipShape(Capsule()) }
+        HStack(spacing: 10) {
+            Button { p.shuffle.toggle() } label: { Image(systemName: "shuffle").foregroundColor(p.shuffle ? Pal.primary : Pal.onVariant) }.frame(width: 36)
+            Button { p.step(-1) } label: { Image(systemName: "backward.fill").font(.system(size: 24)).foregroundColor(Pal.onSurface).frame(width: 60, height: 54).background(Pal.secondaryContainer).clipShape(Capsule()) }
             playButton
-            Button { p.step(1) } label: { Image(systemName: "forward.fill").font(.system(size: 24)).foregroundColor(Pal.onSurface).frame(width: 68, height: 56).background(Pal.secondaryContainer).clipShape(Capsule()) }
-            Button { p.repeatMode = (p.repeatMode + 1) % 3 } label: { Image(systemName: p.repeatMode == 2 ? "repeat.1" : "repeat").foregroundColor(p.repeatMode > 0 ? Pal.primary : Pal.onVariant) }.frame(width: 40)
+            Button { p.step(1) } label: { Image(systemName: "forward.fill").font(.system(size: 24)).foregroundColor(Pal.onSurface).frame(width: 60, height: 54).background(Pal.secondaryContainer).clipShape(Capsule()) }
+            Button { p.repeatMode = (p.repeatMode + 1) % 3 } label: { Image(systemName: p.repeatMode == 2 ? "repeat.1" : "repeat").foregroundColor(p.repeatMode > 0 ? Pal.primary : Pal.onVariant) }.frame(width: 36)
         }.font(.system(size: 20)).padding(.horizontal, 12)
     }
 
@@ -327,7 +327,7 @@ struct FullPlayerView: View {
             switch playKind {
             case "circle": icon.font(.system(size: 32)).foregroundColor(Pal.onPrimary).frame(width: 76, height: 76).background(Pal.primary).clipShape(Circle())
             case "clean": icon.font(.system(size: 54)).foregroundColor(Pal.primary).frame(width: 76, height: 76)
-            default: icon.font(.system(size: 32)).foregroundColor(Pal.onPrimary).frame(width: 96, height: 68).background(Pal.primary).clipShape(RoundedRectangle(cornerRadius: p.playing ? 22 : 34, style: .continuous))
+            default: icon.font(.system(size: 32)).foregroundColor(Pal.onPrimary).frame(width: 88, height: 64).background(Pal.primary).clipShape(RoundedRectangle(cornerRadius: p.playing ? 22 : 34, style: .continuous))
             }
         }.buttonStyle(BounceStyle())
     }

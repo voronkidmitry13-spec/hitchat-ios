@@ -88,7 +88,7 @@ struct ChatsView: View {
             .background(PageBackground())
             .navigationDestination(isPresented: $pushed) { if let c = open { ChatView(chat: c) } }
             .toolbar(.hidden, for: .navigationBar)
-            .sheet(item: $sheet) { k in NewChatSheet(kind: k) { id in goTo(id) } }
+            .fullScreenCover(item: $sheet) { k in NewChatSheet(kind: k) { id in goTo(id) } }
             .onChange(of: q) { v in search(v) }
             .onChange(of: st.openChatId) { _ in pickup() }
             .onAppear { pickup() }
@@ -222,37 +222,35 @@ struct NewChatSheet: View {
     @State private var error = ""
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                if kind != .priv {
-                    TextField(kind == .group ? "Название группы" : "Название канала", text: $title)
-                        .padding(14).background(Pal.containerHigh).clipShape(RoundedRectangle(cornerRadius: 14)).padding(16)
-                }
-                TextField("Найти человека", text: $q).padding(14).background(Pal.containerHigh).clipShape(RoundedRectangle(cornerRadius: 14))
-                    .padding(.horizontal, 16).padding(.bottom, 8)
-                    .onChange(of: q) { v in find(v) }
-                List {
-                    ForEach((q.count >= 2 ? found : st.contacts).map(Box.init)) { u in
-                        Button { tap(u.id) } label: {
-                            HStack(spacing: 12) {
-                                AvatarView(url: u.j.s("avatar"), initials: initialsOf(u.j.s("name")), color: u.j.s("color"), size: 44)
-                                VStack(alignment: .leading) {
-                                    MarkedName(u: u.j, size: 17).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
-                                    if !u.j.s("username").isEmpty { Text("@" + u.j.s("username")).font(.system(size: 14)).foregroundColor(Pal.onVariant) }
-                                }
-                                Spacer()
-                                if kind != .priv { Image(systemName: picked.contains(u.id) ? "checkmark.circle.fill" : "circle").foregroundColor(Pal.primary) }
+        AppPage(title: kind == .priv ? "Новый чат" : kind == .group ? "Новая группа" : "Новый канал",
+                action: kind == .priv ? nil : (busy ? "…" : "Создать"),
+                actionDisabled: busy || title.trimmingCharacters(in: .whitespaces).isEmpty,
+                onAction: { create() }) {
+            if kind != .priv {
+                SectionCard { TextField(kind == .group ? "Название группы" : "Название канала", text: $title).font(.system(size: 17)).padding(16) }
+            }
+            SectionCard {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundColor(Pal.onVariant)
+                    TextField("Найти человека", text: $q).onChange(of: q) { v in find(v) }
+                }.padding(16)
+            }
+            SectionCard {
+                ForEach((q.count >= 2 ? found : st.contacts).map(Box.init)) { u in
+                    Button { tap(u.id) } label: {
+                        HStack(spacing: 12) {
+                            AvatarView(url: u.j.s("avatar"), initials: initialsOf(u.j.s("name")), color: u.j.s("color"), size: 44)
+                            VStack(alignment: .leading) {
+                                MarkedName(u: u.j, size: 17).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
+                                if !u.j.s("username").isEmpty { Text("@" + u.j.s("username")).font(.system(size: 14)).foregroundColor(Pal.onVariant) }
                             }
-                        }.buttonStyle(.plain)
-                    }
-                }.listStyle(.plain)
-                if !error.isEmpty { Text(error).foregroundColor(Pal.error).padding(8) }
+                            Spacer()
+                            if kind != .priv { Image(systemName: picked.contains(u.id) ? "checkmark.circle.fill" : "circle").foregroundColor(Pal.primary) }
+                        }.padding(.horizontal, 16).padding(.vertical, 8).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
             }
-            .navigationTitle(kind == .priv ? "Новый чат" : kind == .group ? "Новая группа" : "Новый канал").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                if kind != .priv { ToolbarItem(placement: .confirmationAction) { Button(busy ? "…" : "Создать") { create() }.disabled(busy || title.trimmingCharacters(in: .whitespaces).isEmpty) } }
-            }
+            if !error.isEmpty { Text(error).foregroundColor(Pal.error).padding(8) }
         }
     }
 

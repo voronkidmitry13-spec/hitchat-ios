@@ -46,7 +46,7 @@ struct FoldersPage: View {
             }
             if !err.isEmpty { Text(err).foregroundColor(Pal.error).font(.footnote) }
         }
-        .sheet(item: Binding(get: { edit.map { Box(j: $0) } }, set: { if $0 == nil { edit = nil } })) { b in
+        .fullScreenCover(item: Binding(get: { edit.map { Box(j: $0) } }, set: { if $0 == nil { edit = nil } })) { b in
             FolderEditor(folder: b.j, isNew: !custom.contains { $0.s("id") == b.id }) { saved in apply(saved) } onDelete: { delete(b.id) }.environmentObject(st)
         }
     }
@@ -86,16 +86,21 @@ struct FolderEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Название") {
-                    TextField("Работа, друзья, учёба…", text: Binding(get: { folder.s("name") }, set: { folder["name"] = String($0.prefix(24)) }))
-                    TextField("Эмодзи (необязательно)", text: Binding(get: { folder.s("emoji") }, set: { folder["emoji"] = String($0.prefix(2)) }))
+            AppPage(title: isNew ? "Новая папка" : "Папка", action: "Сохранить",
+                    actionDisabled: folder.s("name").trimmingCharacters(in: .whitespaces).isEmpty,
+                    onAction: { onSave(folder); dismiss() }) {
+                FSection(title: "Название") {
+                    TextField("Работа, друзья, учёба…", text: Binding(get: { folder.s("name") }, set: { folder["name"] = String($0.prefix(24)) })).font(.system(size: 17)).padding(16)
+                    Divider().padding(.leading, 16)
+                    TextField("Эмодзи (необязательно)", text: Binding(get: { folder.s("emoji") }, set: { folder["emoji"] = String($0.prefix(2)) })).font(.system(size: 17)).padding(16)
                 }
-                Section("Какие чаты попадут сюда") {
-                    toggle("Личные чаты", "private"); toggle("Группы и каналы", "group"); toggle("Боты", "bots")
-                    Toggle("Только непрочитанные", isOn: Binding(get: { folder.b("unreadOnly") }, set: { folder["unreadOnly"] = $0 }))
+                FSection(title: "Какие чаты попадут сюда") {
+                    toggle("Личные чаты", "private"); Divider().padding(.leading, 16)
+                    toggle("Группы и каналы", "group"); Divider().padding(.leading, 16)
+                    toggle("Боты", "bots"); Divider().padding(.leading, 16)
+                    Toggle("Только непрочитанные", isOn: Binding(get: { folder.b("unreadOnly") }, set: { folder["unreadOnly"] = $0 })).padding(.horizontal, 16).padding(.vertical, 8).tint(Pal.primary)
                 }
-                Section("Выбранные чаты") {
+                FSection(title: "Выбранные чаты") {
                     ForEach(st.chats.map(Box.init)) { c in
                         Button {
                             var l = chats; if let i = l.firstIndex(of: c.id) { l.remove(at: i) } else { l.append(c.id) }
@@ -106,17 +111,17 @@ struct FolderEditor: View {
                                 Text(c.j.s("title")).foregroundColor(Pal.onSurface)
                                 Spacer()
                                 Image(systemName: chats.contains(c.id) ? "checkmark.circle.fill" : "circle").foregroundColor(Pal.primary)
-                            }
-                        }
+                            }.padding(.horizontal, 16).padding(.vertical, 8).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
                     }
                 }
-                Section { Toggle("Скрыть папку", isOn: Binding(get: { folder.b("hidden") }, set: { folder["hidden"] = $0 })) }
-                if !isNew { Section { Button("Удалить папку", role: .destructive) { onDelete(); dismiss() } } }
-            }
-            .navigationTitle(isNew ? "Новая папка" : "Папка").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Сохранить") { onSave(folder); dismiss() }.disabled(folder.s("name").trimmingCharacters(in: .whitespaces).isEmpty) }
+                FSection { Toggle("Скрыть папку", isOn: Binding(get: { folder.b("hidden") }, set: { folder["hidden"] = $0 })).padding(.horizontal, 16).padding(.vertical, 8).tint(Pal.primary) }
+                if !isNew {
+                    Button { onDelete(); dismiss() } label: {
+                        Text("Удалить папку").font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.error).frame(maxWidth: .infinity).frame(height: 50)
+                            .overlay(Capsule().stroke(Pal.error.opacity(0.6), lineWidth: 1.5))
+                    }.padding(.horizontal, 14)
+                }
             }
         }
     }
@@ -125,7 +130,7 @@ struct FolderEditor: View {
         Toggle(title, isOn: Binding(get: { types.contains(key) }, set: { on in
             var t = types; if on { if !t.contains(key) { t.append(key) } } else { t.removeAll { $0 == key } }
             folder["types"] = t
-        }))
+        })).padding(.horizontal, 16).padding(.vertical, 8).tint(Pal.primary)
     }
 }
 

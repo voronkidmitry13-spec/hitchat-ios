@@ -126,8 +126,8 @@ struct ChatInfoView: View {
         .background(PageBackground())
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { title = chat.s("title"); about = chat.s("about") }
-        .sheet(isPresented: $addSheet) { AddMembersSheet(chatId: id, existing: Set(members.map { $0.s("id") })) }
-        .sheet(item: Binding(get: { profile.map { Box(j: $0) } }, set: { if $0 == nil { profile = nil } })) { b in NavigationStack { UserProfileView(user: b.j) }.environmentObject(st) }
+        .fullScreenCover(isPresented: $addSheet) { AddMembersSheet(chatId: id, existing: Set(members.map { $0.s("id") })) }
+        .fullScreenCover(item: Binding(get: { profile.map { Box(j: $0) } }, set: { if $0 == nil { profile = nil } })) { b in NavigationStack { UserProfileView(user: b.j) }.environmentObject(st) }
         .onChange(of: pick) { it in upload(it) }
         .onChange(of: bannerPick) { it in uploadBanner(it) }
         .confirmationDialog(confirm == "delete" ? "Удалить для всех? Отменить нельзя." : "Покинуть «\(chat.s("title"))»?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible) {
@@ -229,23 +229,21 @@ struct AddMembersSheet: View {
     let chatId: String
     let existing: Set<String>
     @State private var picked: Set<String> = []
+    private var list: [Box] { st.contacts.filter { !existing.contains($0.s("id")) }.map(Box.init) }
     var body: some View {
-        NavigationStack {
-            List(st.contacts.filter { !existing.contains($0.s("id")) }.map(Box.init)) { u in
-                Button { if picked.contains(u.id) { picked.remove(u.id) } else { picked.insert(u.id) } } label: {
-                    HStack(spacing: 12) {
-                        AvatarView(url: u.j.s("avatar"), initials: initialsOf(u.j.s("name")), color: u.j.s("color"), size: 42)
-                        MarkedName(u: u.j, size: 17).foregroundColor(Pal.onSurface)
-                        Spacer()
-                        Image(systemName: picked.contains(u.id) ? "checkmark.circle.fill" : "circle").foregroundColor(Pal.primary)
-                    }
-                }
-            }
-            .navigationTitle("Добавить").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Добавить") { Task { _ = try? await API.patch("/api/chats/\(chatId)", ["action": "add", "userIds": Array(picked)]); await st.refresh(); dismiss() } }.disabled(picked.isEmpty)
+        AppPage(title: "Добавить", action: "Добавить", actionDisabled: picked.isEmpty, onAction: {
+            Task { _ = try? await API.patch("/api/chats/\(chatId)", ["action": "add", "userIds": Array(picked)]); await st.refresh(); dismiss() }
+        }) {
+            SectionCard {
+                ForEach(list) { u in
+                    Button { if picked.contains(u.id) { picked.remove(u.id) } else { picked.insert(u.id) } } label: {
+                        HStack(spacing: 12) {
+                            AvatarView(url: u.j.s("avatar"), initials: initialsOf(u.j.s("name")), color: u.j.s("color"), size: 42)
+                            MarkedName(u: u.j, size: 17).foregroundColor(Pal.onSurface)
+                            Spacer()
+                            Image(systemName: picked.contains(u.id) ? "checkmark.circle.fill" : "circle").foregroundColor(Pal.primary)
+                        }.padding(.horizontal, 16).padding(.vertical, 8).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
                 }
             }
         }
@@ -295,7 +293,7 @@ struct FriendsView: View {
             }
         }
         .background(PageBackground())
-        .sheet(item: Binding(get: { profile.map { Box(j: $0) } }, set: { if $0 == nil { profile = nil } })) { b in NavigationStack { UserProfileView(user: b.j) }.environmentObject(st) }
+        .fullScreenCover(item: Binding(get: { profile.map { Box(j: $0) } }, set: { if $0 == nil { profile = nil } })) { b in NavigationStack { UserProfileView(user: b.j) }.environmentObject(st) }
         .task { if !Store.demo, let d = try? await API.get("/api/contacts") { contacts = d.a("users") } }
     }
 

@@ -172,17 +172,12 @@ struct FileViewer: View {
     @State private var local: URL? = nil
     @State private var failed = false
     var body: some View {
-        NavigationStack {
+        AppPage(title: name.isEmpty ? "Файл" : name, scroll: false, share: local) {
             ZStack {
                 if let l = local { QuickLookView(url: l) }
                 else if failed { Text("Не удалось открыть файл").foregroundColor(Pal.onVariant) }
                 else { ProgressView("Загрузка…") }
-            }
-            .navigationTitle(name).navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { if let l = local { ShareLink(item: l) } }
-            }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .task {
             guard let u = API.url(url) else { failed = true; return }

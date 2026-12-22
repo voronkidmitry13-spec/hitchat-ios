@@ -130,15 +130,15 @@ struct ChatView: View {
         .fileImporter(isPresented: $importer, allowedContentTypes: [importAudio ? .audio : .item], allowsMultipleSelection: true) { r in
             if case .success(let urls) = r { for u in urls { sendFile(u) } }
         }
-        .sheet(isPresented: $info) { NavigationStack { ChatInfoView(chat: cur) }.environmentObject(st) }
-        .sheet(item: Binding(get: { forwardMsg.map { Box(j: $0) } }, set: { if $0 == nil { forwardMsg = nil } })) { b in ForwardSheet(msg: b.j, fromChat: cur) }
+        .fullScreenCover(isPresented: $info) { NavigationStack { ChatInfoView(chat: cur) }.environmentObject(st) }
+        .fullScreenCover(item: Binding(get: { forwardMsg.map { Box(j: $0) } }, set: { if $0 == nil { forwardMsg = nil } })) { b in ForwardSheet(msg: b.j, fromChat: cur) }
         .fullScreenCover(item: $mediaStart) { s in MediaViewer(items: s.items, index: s.index) }
-        .sheet(item: Binding(get: { fileOpen.map { Box(j: $0) } }, set: { if $0 == nil { fileOpen = nil } })) { b in FileViewer(url: b.j.s("url"), name: b.j.s("name")) }
+        .fullScreenCover(item: Binding(get: { fileOpen.map { Box(j: $0) } }, set: { if $0 == nil { fileOpen = nil } })) { b in FileViewer(url: b.j.s("url"), name: b.j.s("name")) }
         .onChange(of: focus) { f in if f { panel = nil } }
         .onChange(of: text) { _ in typingPing() }
         .task { await watch() }
         .onAppear { st.depth += 1; bgIndex = UserDefaults.standard.integer(forKey: "chatbg-" + id) }
-        .sheet(isPresented: $profileOpen) { if let p = peer { NavigationStack { ProfileScreen(user: p) }.environmentObject(st) } }
+        .fullScreenCover(isPresented: $profileOpen) { if let p = peer { NavigationStack { ProfileScreen(user: p) }.environmentObject(st) } }
         .onDisappear { st.depth = max(0, st.depth - 1) }
     }
 
@@ -793,17 +793,18 @@ struct ForwardSheet: View {
     let fromChat: J
     @State private var done = false
     var body: some View {
-        NavigationStack {
-            List(st.chats.map(Box.init)) { c in
-                Button { forward(to: c.id) } label: {
-                    HStack(spacing: 12) {
-                        AvatarView(url: c.j.s("avatar"), initials: c.j.s("initials"), color: c.j.s("color"), size: 42)
-                        Text(c.j.s("title")).foregroundColor(Pal.onSurface)
-                    }
+        AppPage(title: "Переслать") {
+            SectionCard {
+                ForEach(st.chats.map(Box.init)) { c in
+                    Button { forward(to: c.id) } label: {
+                        HStack(spacing: 12) {
+                            AvatarView(url: c.j.s("avatar"), initials: c.j.s("initials"), color: c.j.s("color"), size: 42)
+                            Text(c.j.s("title")).foregroundColor(Pal.onSurface)
+                            Spacer()
+                        }.padding(.horizontal, 16).padding(.vertical, 8).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
                 }
             }
-            .navigationTitle("Переслать").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
         }
     }
     private func forward(to id: String) {

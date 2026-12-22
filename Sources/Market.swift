@@ -54,7 +54,7 @@ struct CoinsPage: View {
             }
         }
         .task { await load() }
-        .sheet(item: Binding(get: { sel.map { Box(j: $0) } }, set: { if $0 == nil { sel = nil; Task { await load() } } })) { b in NavigationStack { CoinDetail(coin: b.j) } }
+        .fullScreenCover(item: Binding(get: { sel.map { Box(j: $0) } }, set: { if $0 == nil { sel = nil; Task { await load() } } })) { b in NavigationStack { CoinDetail(coin: b.j) } }
     }
     private func load() async {
         if let d = try? await API.get("/api/coins") { coins = d.a("coins"); balance = d.d("balance") }
@@ -73,7 +73,7 @@ struct CoinDetail: View {
     private let ranges = ["24h", "7d", "30d"]
 
     var body: some View {
-        ScrollView {
+        AppPage(title: coin.s("symbol")) {
             VStack(spacing: 12) {
                 Text(coin.s("name")).font(.system(size: 26, weight: .bold)).foregroundColor(Pal.onSurface).padding(.top, 14)
                 Text(priceText(coin.d("price")) + " ISK").font(.system(size: 34, weight: .bold)).foregroundColor(Pal.primary)
@@ -98,9 +98,6 @@ struct CoinDetail: View {
                 }
             }
         }
-        .background(PageBackground())
-        .navigationTitle(coin.s("symbol")).navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
         .task { await loadChart() }
     }
 
@@ -215,7 +212,7 @@ struct WalletPage: View {
             }
         }
         .task { await load() }
-        .sheet(item: Binding(get: { sel.map { Box(j: $0) } }, set: { if $0 == nil { sel = nil; Task { await load() } } })) { b in NavigationStack { CoinDetail(coin: b.j) } }
+        .fullScreenCover(item: Binding(get: { sel.map { Box(j: $0) } }, set: { if $0 == nil { sel = nil; Task { await load() } } })) { b in NavigationStack { CoinDetail(coin: b.j) } }
     }
 
     private func trimmed(_ d: Double) -> String { String(format: "%.4f", d).replacingOccurrences(of: "0+$", with: "", options: .regularExpression).replacingOccurrences(of: "\\.$", with: "", options: .regularExpression) }

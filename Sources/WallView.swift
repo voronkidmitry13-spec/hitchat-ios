@@ -54,7 +54,7 @@ struct WallView: View {
                 }.background(.ultraThinMaterial)
             }
             .task(id: tab) { await load() }
-            .sheet(isPresented: $sheet) {
+            .fullScreenCover(isPresented: $sheet) {
                 ComposeSheet(music: tab == 1) { item in
                     if tab == 0 { posts.insert(item, at: 0) } else { tracks.insert(item, at: 0); tp.queue = tracks }
                 }
@@ -195,31 +195,28 @@ struct ComposeSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AppPage(title: music ? "Новый трек" : "Новая запись", action: busy ? "…" : (music ? "Загрузить" : "Опубликовать"),
+                    actionDisabled: busy || (music ? audio == nil : (text.trimmingCharacters(in: .whitespaces).isEmpty && media.isEmpty)),
+                    onAction: { Task { await submit() } }) {
                 if !music {
-                    Section { TextField("Что у вас нового?", text: $text, axis: .vertical).lineLimit(3...8) }
-                    Section {
+                    FSection { TextField("Что у вас нового?", text: $text, axis: .vertical).lineLimit(3...8).font(.system(size: 17)).padding(16) }
+                    FSection {
                         PhotosPicker(selection: $picks, maxSelectionCount: 6, matching: .any(of: [.images, .videos])) {
-                            Label(media.isEmpty ? "Фото / видео" : "Добавлено: \(media.count)", systemImage: "photo.on.rectangle")
+                            Label(media.isEmpty ? "Фото / видео" : "Добавлено: \(media.count)", systemImage: "photo.on.rectangle").foregroundColor(Pal.primary).frame(maxWidth: .infinity, alignment: .leading).padding(16)
                         }
                     }
                 } else {
-                    Section(footer: Text("Музыка открыта для всех: загружайте любые треки до 25 МБ.")) {
-                        TextField("Название", text: $title)
-                        TextField("Исполнитель", text: $artist)
-                        Button { importing = true } label: { Label(audio?.lastPathComponent ?? "Выбрать аудио", systemImage: "music.note") }
-                        PhotosPicker(selection: $coverPick, matching: .images) { Label(coverPick == nil ? "Обложка" : "Обложка выбрана", systemImage: "photo") }
+                    FSection(footer: "Музыка открыта для всех: загружайте любые треки до 25 МБ.") {
+                        TextField("Название", text: $title).font(.system(size: 17)).padding(16)
+                        Divider().padding(.leading, 16)
+                        TextField("Исполнитель", text: $artist).font(.system(size: 17)).padding(16)
+                        Divider().padding(.leading, 16)
+                        Button { importing = true } label: { Label(audio?.lastPathComponent ?? "Выбрать аудио", systemImage: "music.note").foregroundColor(Pal.primary).frame(maxWidth: .infinity, alignment: .leading).padding(16) }
+                        Divider().padding(.leading, 16)
+                        PhotosPicker(selection: $coverPick, matching: .images) { Label(coverPick == nil ? "Обложка" : "Обложка выбрана", systemImage: "photo").foregroundColor(Pal.primary).frame(maxWidth: .infinity, alignment: .leading).padding(16) }
                     }
                 }
-                if !error.isEmpty { Section { Text(error).foregroundColor(.red) } }
-            }
-            .navigationTitle(music ? "Новый трек" : "Новая запись").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(busy ? "…" : (music ? "Загрузить" : "Опубликовать")) { Task { await submit() } }
-                        .disabled(busy || (music ? audio == nil : (text.trimmingCharacters(in: .whitespaces).isEmpty && media.isEmpty)))
-                }
+                if !error.isEmpty { Text(error).foregroundColor(Pal.error).font(.footnote).padding(.horizontal, 24) }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { r in
                 if case .success(let u) = r { audio = u; if title.isEmpty { title = u.deletingPathExtension().lastPathComponent } }
