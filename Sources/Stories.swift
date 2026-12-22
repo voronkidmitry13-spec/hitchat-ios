@@ -69,7 +69,7 @@ struct StoriesBar: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 14) {
-                bubble(author: st.me, name: "Моя история", ring: mine != nil ? (mine!.allViewed ? .gray : .active) : .none, plus: true) {
+                bubble(author: st.me, name: "Моя история", ring: mine != nil ? (mine!.allViewed ? .gray : .active) : .none, plus: false) {
                     if let m = mine, let i = groups.firstIndex(where: { $0.id == m.id }) { viewer = StoryStart(group: i) } else { creating = true }
                 } plusTap: { creating = true }
                 ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in

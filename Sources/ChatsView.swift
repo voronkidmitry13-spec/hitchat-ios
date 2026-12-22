@@ -11,6 +11,8 @@ struct ChatsView: View {
     @State private var sheet: NewKind? = nil
     @State private var confirm: (String, String)? = nil
     @State private var didHide = false
+    @State private var storiesOpen = false
+    @State private var newStory = false
 
     private var customFolders: [J] { st.folders.filter { $0.s("id").hasPrefix("f_") && !$0.b("hidden") } }
 
@@ -31,12 +33,14 @@ struct ChatsView: View {
                         chatsHeader
                         Spacer(); ProgressView(); Spacer()
                     } else {
+                        chatsHeader
                         GeometryReader { geo in
                             ScrollViewReader { proxy in
                                 ScrollView {
                                     VStack(spacing: 0) {
+                                        GeometryReader { g in Color.clear.preference(key: ChatsOffsetKey.self, value: g.frame(in: .named("chatsScroll")).minY) }.frame(height: 0)
                                         // stories and the search field sit above the list: hidden by default, a pull down shows them (like Telegram)
-                                        if q.isEmpty { StoriesBar() }
+                                        if q.isEmpty && storiesOpen { StoriesBar().transition(.move(edge: .top).combined(with: .opacity)) }
                                         searchField
                                         Color.clear.frame(height: 1).id("chatsTop")
                                         folderBar
@@ -52,7 +56,11 @@ struct ChatsView: View {
                                     }
                                     .frame(minHeight: geo.size.height + 170, alignment: .top)
                                 }
-                                .safeAreaInset(edge: .top, spacing: 0) { chatsHeader }
+                                .coordinateSpace(name: "chatsScroll")
+                                .onPreferenceChange(ChatsOffsetKey.self) { y in
+                                    if y > 55 && !storiesOpen && q.isEmpty { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { storiesOpen = true } }
+                                    else if y < -40 && storiesOpen { withAnimation(.easeOut(duration: 0.25)) { storiesOpen = false } }
+                                }
                                 .refreshable { await st.refresh(); await st.loadStories() }
                                 .onAppear { hideTop(proxy) }
                                 .onChange(of: st.chats.count) { _ in if !didHide { hideTop(proxy) } }
@@ -62,20 +70,12 @@ struct ChatsView: View {
                     }
                 }
 
-                Menu {
-                    Button { sheet = .group } label: { Label("Новая группа", systemImage: "person.3.fill") }
-                    Button { sheet = .channel } label: { Label("Новый канал", systemImage: "megaphone.fill") }
-                    Button { sheet = .priv } label: { Label("Новый чат", systemImage: "square.and.pencil") }
-                } label: {
-                    Image(systemName: "plus").font(.system(size: 26, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer)
-                        .frame(width: 62, height: 62).background(Pal.primaryContainer).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-                }.padding(.trailing, 18).padding(.bottom, barInset + 4).accessibilityIdentifier("fab")
             }
             .background(PageBackground())
             .navigationDestination(isPresented: $pushed) { if let c = open { ChatView(chat: c) } }
             .toolbar(.hidden, for: .navigationBar)
             .fullScreenCover(item: $sheet) { k in NewChatSheet(kind: k) { id in goTo(id) } }
+            .fullScreenCover(isPresented: $newStory) { NewStorySheet().environmentObject(st) }
             .onChange(of: q) { v in search(v) }
             .onChange(of: st.openChatId) { _ in pickup() }
             .onAppear { pickup() }
@@ -86,20 +86,40 @@ struct ChatsView: View {
     }
 
     private var chatsHeader: some View {
-                    HStack(spacing: 12) {
-                        LogoView(size: 46)
-                        if st.offline {
-                            ProgressView().padding(.trailing, 2)
-                            Text("Соединение…").font(.system(size: 26, weight: .bold)).foregroundColor(Pal.onSurface)
-                        } else {
-                            Text("hitchat").font(.system(size: 30, weight: .bold)).foregroundColor(Pal.onSurface)
+        let me = st.me.s("id")
+        let others = groupStories(st.stories, me: me).filter { $0.id != me }
+        let pool = Array((others.filter { !$0.allViewed } + others.filter { $0.allViewed }).prefix(3))
+        return HStack(spacing: 10) {
+            LogoView(size: 34).frame(width: 66, height: 54).glass(Capsule())
+            Spacer(minLength: 4)
+            if st.offline {
+                ProgressView().padding(.horizontal, 6)
+            } else if !storiesOpen && !pool.isEmpty {
+                Button { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { storiesOpen = true } } label: {
+                    HStack(spacing: -16) {
+                        ForEach(Array(pool.enumerated()), id: \.element.id) { i, g in
+                            AvatarView(url: g.author.s("avatar"), initials: initialsOf(g.author.s("name")), color: g.author.s("color"), size: 38).padding(2.5)
+                                .background(Pal.pageBg, in: Circle())
+                                .overlay(Circle().stroke(g.allViewed ? AnyShapeStyle(Color.gray.opacity(0.5)) : AnyShapeStyle(LinearGradient(colors: [Color(hex: "3DBE8B"), Color(hex: "3B8FE0")], startPoint: .top, endPoint: .bottom)), lineWidth: 2.5))
+                                .zIndex(Double(10 - i))
                         }
-                        Spacer()
-                        Button { folder = folder == -1 ? 0 : -1 } label: {
-                            Image(systemName: "archivebox").font(.system(size: 18, weight: .semibold)).foregroundColor(folder == -1 ? Pal.onPrimary : Pal.onSurface)
-                                .frame(width: 42, height: 42).background(folder == -1 ? Pal.primary : Color.clear, in: Circle()).glass(Circle())
-                        }.buttonStyle(.plain)
-                    }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+                    }.padding(.horizontal, 4)
+                }.buttonStyle(.plain)
+            }
+            Button { newStory = true } label: {
+                Image(systemName: "plus.circle.dashed").font(.system(size: 24, weight: .regular)).foregroundColor(Pal.onSurface).frame(width: 54, height: 54).glass(Circle())
+            }.buttonStyle(.plain)
+            Menu {
+                Button { sheet = .priv } label: { Label("Новый чат", systemImage: "square.and.pencil") }
+                Button { sheet = .group } label: { Label("Новая группа", systemImage: "person.3.fill") }
+                Button { sheet = .channel } label: { Label("Новый канал", systemImage: "megaphone.fill") }
+                Divider()
+                Button { folder = folder == -1 ? 0 : -1 } label: { Label(folder == -1 ? "Все чаты" : "Архив", systemImage: "archivebox") }
+            } label: {
+                Image(systemName: "square.and.pencil").font(.system(size: 22, weight: .semibold)).foregroundColor(Pal.onPrimary).frame(width: 54, height: 54).background(Pal.primary, in: Circle())
+                    .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+            }.accessibilityIdentifier("fab")
+        }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
     }
 
     private var searchField: some View {
@@ -377,4 +397,9 @@ struct CallsView: View {
         .background(PageBackground())
         .task { if Store.demo { loaded = true; return }; if let d = try? await API.get("/api/calls/mine") { calls = d.a("calls") }; loaded = true }
     }
+}
+
+struct ChatsOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }

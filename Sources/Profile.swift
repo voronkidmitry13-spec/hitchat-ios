@@ -69,7 +69,7 @@ struct ProfileScreen: View {
     // MARK: cover
     private var cover: some View {
         ZStack(alignment: .bottom) {
-            BannerView(banner: u.s("banner"), accent: accent, height: 210).frame(maxHeight: .infinity, alignment: .top)
+            BannerView(banner: u.s("banner"), accent: accent, height: 210, pageBg: AnyView(profileBgFlat)).frame(maxHeight: .infinity, alignment: .top)
 
             AvatarView(url: u.s("avatar"), initials: initialsOf(u.s("name")), color: u.s("color"), size: 108)
                 .padding(5).background(Pal.pageBg, in: Circle()).shadow(color: .black.opacity(0.2), radius: 8, y: 3)
@@ -197,6 +197,13 @@ struct ProfileScreen: View {
 
     // MARK: blocks in the order the owner chose
     private var extraNames: [String] { ((u["usernames"] as? [String]) ?? []).filter { !$0.isEmpty && $0 != u.s("username") } }
+
+    private var profileBgFlat: some View {
+        ZStack(alignment: .top) {
+            PageBackground()
+            LinearGradient(colors: [accent.opacity(0.32), accent.opacity(0.14), accent.opacity(0.05)], startPoint: .top, endPoint: .bottom)
+        }
+    }
 
     private var profileBackground: some View {
         ZStack(alignment: .top) {

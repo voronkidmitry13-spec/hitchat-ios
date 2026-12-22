@@ -46,6 +46,8 @@ struct BannerView: View {
     let banner: String
     let accent: Color
     var height: CGFloat = 200
+    /// the page background behind the banner: a video cannot be masked, so it is covered by a slice of this instead
+    var pageBg: AnyView? = nil
 
     /// Opaque down to a, fully transparent from b, smoothstep in between: no visible band or step.
     private func fade(_ a: CGFloat, _ b: CGFloat) -> LinearGradient {
@@ -55,6 +57,17 @@ struct BannerView: View {
             st.append(.init(color: Color.black.opacity(Double(1 - sm)), location: a + (b - a) * t))
         }
         st.append(.init(color: .clear, location: 1))
+        return LinearGradient(stops: st, startPoint: .top, endPoint: .bottom)
+    }
+
+    /// Transparent down to a, fully opaque from b, smoothstep in between.
+    private func rise(_ a: CGFloat, _ b: CGFloat) -> LinearGradient {
+        var st: [Gradient.Stop] = [.init(color: .clear, location: 0)]
+        for i in 0...12 {
+            let t = CGFloat(i) / 12, sm = t * t * (3 - 2 * t)
+            st.append(.init(color: Color.black.opacity(Double(sm)), location: a + (b - a) * t))
+        }
+        st.append(.init(color: .black, location: 1))
         return LinearGradient(stops: st, startPoint: .top, endPoint: .bottom)
     }
 
@@ -89,12 +102,21 @@ struct BannerView: View {
                         .frame(width: geo.size.width, height: height).clipped()
                         .mask(band(0.3, 0.62, 1.0))
                 }
+                if video, let bg = pageBg {
+                    GeometryReader { g in
+                        let top = g.frame(in: .global).minY
+                        bg.frame(width: UIScreen.main.bounds.width, height: UIScreen.main.bounds.height).offset(y: -top)
+                            .frame(width: g.size.width, height: g.size.height, alignment: .top).clipped()
+                    }
+                    .mask(rise(0.34, 0.97))
+                    .allowsHitTesting(false)
+                }
             }.frame(width: geo.size.width, height: height)
         }.frame(height: height)
     }
 
     @ViewBuilder private func media(_ url: URL, w: CGFloat) -> some View {
-        if isVideoURL(banner) { BannerLoop(url: url).frame(width: w, height: height).clipped() }
+        if isVideoURL(banner) { BannerLoop(url: url, fade: pageBg == nil).frame(width: w, height: height).clipped() }
         else { CImage(url: url) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }.frame(width: w, height: height).clipped() }
     }
 }
@@ -102,13 +124,14 @@ struct BannerView: View {
 import AVFoundation
 struct BannerLoop: UIViewRepresentable {
     let url: URL
-    func makeUIView(context: Context) -> LoopView { LoopView(url: url) }
+    var fade = true
+    func makeUIView(context: Context) -> LoopView { LoopView(url: url, fade: fade) }
     func updateUIView(_ v: LoopView, context: Context) { v.play() }
     final class LoopView: UIView {
         private let player = AVQueuePlayer(); private var looper: AVPlayerLooper?
         private let fade = CAGradientLayer()
         override class var layerClass: AnyClass { AVPlayerLayer.self }
-        init(url: URL) {
+        init(url: URL, fade useFade: Bool) {
             super.init(frame: .zero)
             let item = AVPlayerItem(url: url); player.isMuted = true
             player.preventsDisplaySleepDuringVideoPlayback = false
@@ -123,7 +146,7 @@ struct BannerLoop: UIViewRepresentable {
             cols.append(UIColor.clear.cgColor); locs.append(1)
             fade.colors = cols; fade.locations = locs
             fade.startPoint = CGPoint(x: 0.5, y: 0); fade.endPoint = CGPoint(x: 0.5, y: 1)
-            l.mask = fade
+            if useFade { l.mask = fade }
             NotificationCenter.default.addObserver(self, selector: #selector(wake), name: UIApplication.didBecomeActiveNotification, object: nil)
             play()
         }

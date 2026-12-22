@@ -45,7 +45,7 @@ struct ChatInfoView: View {
                 VStack(spacing: 12) {
                     // cover: banner that dissolves into the page, big avatar, title, status
                     ZStack(alignment: .bottom) {
-                        BannerView(banner: coverBanner, accent: coverColor, height: 250).frame(maxHeight: .infinity, alignment: .top)
+                        BannerView(banner: coverBanner, accent: coverColor, height: 250, pageBg: AnyView(PageBackground())).frame(maxHeight: .infinity, alignment: .top)
                         VStack(spacing: 6) {
                             PhotosPicker(selection: $pick, matching: .images) {
                                 ChatAvatar(c: chat, size: 104).padding(4).background(Pal.pageBg, in: Circle()).shadow(color: .black.opacity(0.2), radius: 8, y: 3)
