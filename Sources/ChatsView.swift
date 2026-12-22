@@ -38,7 +38,6 @@ struct ChatsView: View {
                             ScrollViewReader { proxy in
                                 ScrollView {
                                     VStack(spacing: 0) {
-                                        GeometryReader { g in Color.clear.preference(key: ChatsOffsetKey.self, value: g.frame(in: .named("chatsScroll")).minY) }.frame(height: 0)
                                         // stories and the search field sit above the list: hidden by default, a pull down shows them (like Telegram)
                                         if q.isEmpty && storiesOpen { StoriesBar().transition(.move(edge: .top).combined(with: .opacity)) }
                                         searchField
@@ -55,11 +54,10 @@ struct ChatsView: View {
                                         Color.clear.frame(height: barInset + 20)
                                     }
                                     .frame(minHeight: geo.size.height + 170, alignment: .top)
-                                }
-                                .coordinateSpace(name: "chatsScroll")
-                                .onPreferenceChange(ChatsOffsetKey.self) { y in
-                                    if y > 55 && !storiesOpen && q.isEmpty { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { storiesOpen = true } }
-                                    else if y < -40 && storiesOpen { withAnimation(.easeOut(duration: 0.25)) { storiesOpen = false } }
+                                    .background(PullObserver { y in
+                                        if y > 40 && !storiesOpen && q.isEmpty { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { storiesOpen = true } }
+                                        else if y < -30 && storiesOpen { withAnimation(.easeOut(duration: 0.25)) { storiesOpen = false } }
+                                    })
                                 }
                                 .refreshable { await st.refresh(); await st.loadStories() }
                                 .onAppear { hideTop(proxy) }
@@ -88,7 +86,8 @@ struct ChatsView: View {
     private var chatsHeader: some View {
         let me = st.me.s("id")
         let others = groupStories(st.stories, me: me).filter { $0.id != me }
-        let pool = Array((others.filter { !$0.allViewed } + others.filter { $0.allViewed }).prefix(3))
+        let mine = groupStories(st.stories, me: me).filter { $0.id == me }
+        let pool = Array((others.filter { !$0.allViewed } + others.filter { $0.allViewed } + mine).prefix(3))
         return HStack(spacing: 10) {
             LogoView(size: 50).padding(.leading, 2)
             Spacer(minLength: 4)
@@ -402,7 +401,23 @@ struct CallsView: View {
     }
 }
 
-struct ChatsOffsetKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+/// Reports how far the enclosing scroll view is pulled down (positive) or scrolled up (negative).
+struct PullObserver: UIViewRepresentable {
+    var onChange: (CGFloat) -> Void
+    func makeUIView(context: Context) -> Probe { let v = Probe(); v.cb = onChange; return v }
+    func updateUIView(_ v: Probe, context: Context) { v.cb = onChange }
+    final class Probe: UIView {
+        var cb: ((CGFloat) -> Void)?
+        private var obs: NSKeyValueObservation?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var s: UIView? = superview
+            while let x = s, !(x is UIScrollView) { s = x.superview }
+            guard let sv = s as? UIScrollView else { return }
+            obs = sv.observe(\.contentOffset, options: [.new]) { [weak self] sv, _ in
+                let y = -(sv.contentOffset.y + sv.adjustedContentInset.top)
+                DispatchQueue.main.async { self?.cb?(y) }
+            }
+        }
+    }
 }
