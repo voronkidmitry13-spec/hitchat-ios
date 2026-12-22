@@ -115,6 +115,7 @@ struct ChatView: View {
     @State private var find = ""
     @State private var mediaStart: MediaStart? = nil
     @State private var fileOpen: J? = nil
+    @State private var giftSel: GiftSel? = nil
     @State private var note = ""
     @State private var locator = OneShotLocation()
     @StateObject private var rec = Recorder()
@@ -197,6 +198,7 @@ struct ChatView: View {
         .onChange(of: text) { _ in typingPing() }
         .task { await watch() }
         .onAppear { st.depth += 1; bgIndex = UserDefaults.standard.integer(forKey: "chatbg-" + id) }
+        .sheet(item: $giftSel) { s in GiftDetail(g: s.g, own: s.own, ownerName: s.owner).environmentObject(st) }
         .fullScreenCover(isPresented: $profileOpen) { if let p = peer { NavigationStack { ProfileScreen(user: p) }.environmentObject(st) } }
         .onDisappear { st.depth = max(0, st.depth - 1) }
     }
@@ -310,6 +312,17 @@ struct ChatView: View {
         }
     }
 
+    private func openGift(_ g: J) {
+        Task {
+            var sel = GiftSel(g: g, own: false, owner: "")
+            if let x = try? await API.get("/api/market") {
+                if let mine = x.a("myGifts").first(where: { $0.s("id") == g.s("id") }) { sel = GiftSel(g: mine, own: true, owner: "") }
+                else if let it = x.a("giftMarket").first(where: { $0.s("id") == g.s("id") }) { sel = GiftSel(g: it, own: false, owner: it.o("seller")?.s("username") ?? "") }
+            }
+            giftSel = sel
+        }
+    }
+
     private func openMedia(_ u: String) {
         var items: [MediaItem] = []
         for m in all { if let a = m["attachment"] as? J { let x = a.s("url"); if isVideoURL(x) || a.s("type").hasPrefix("video") { items.append(MediaItem(url: x, video: true)) } else if isImageURL(x) || a.s("type").hasPrefix("image") { items.append(MediaItem(url: x, video: false)) } } }
@@ -325,7 +338,7 @@ struct ChatView: View {
     private func bubble(_ m: J) -> some View {
         let mine = m.s("from") == meId
         return Bubble(m: m, mine: mine, all: all, meId: meId,
-                      react: { e in react(m, e) }, vote: { i in vote(m, i) }, check: { i in check(m, i) }, open: { u in openMedia(u) }, openFile: { a in fileOpen = a },
+                      react: { e in react(m, e) }, vote: { i in vote(m, i) }, check: { i in check(m, i) }, open: { u in openMedia(u) }, openFile: { a in fileOpen = a }, onGift: { g in openGift(g) },
                       onButton: { label, data in botButton(label, data) })
             .swipeToReply { reply = m; editing = nil; focus = true }
             .contextMenu { menu(m, mine) }
@@ -593,6 +606,7 @@ enum ChatPanel { case attach, emoji }
 
 struct MsgRow: Identifiable { let id: String; let day: String?; let msg: J? }
 struct StrBox: Identifiable { let id: String }
+struct GiftSel: Identifiable { let g: J; let own: Bool; let owner: String; var id: String { g.s("id") } }
 
 func dayLabel(_ iso: String) -> String {
     let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -616,6 +630,7 @@ struct Bubble: View {
     var check: (Int) -> Void = { _ in }
     var open: (String) -> Void = { _ in }
     var openFile: (J) -> Void = { _ in }
+    var onGift: (J) -> Void = { _ in }
     var onButton: (String, String) -> Void = { _, _ in }
     @State private var packOpen: String? = nil
 
@@ -625,13 +640,15 @@ struct Bubble: View {
     var body: some View {
         if let s = m["sticker"] as? J { stickerBody(s) }
         else if m["attachment"] == nil && m["poll"] == nil && m["list"] == nil && m["geo"] == nil && m["call"] == nil && m["replyTo"] == nil && m["buttons"] == nil && (1...3).contains(emojiOnlyCount(m.s("text"), ce: m.o("ce"))) { bigEmojiBody }
+        else if m["gift"] is J && m["call"] == nil { GiftMessageCard(m: m, mine: mine, onTap: onGift) }
         else if isRoundOnly { roundBody }
         else { regularBody }
     }
 
     private var isRoundOnly: Bool {
         guard let a = m["attachment"] as? J, a.b("round"), m.s("text").isEmpty else { return false }
-        return m["poll"] == nil && m["list"] == nil && m["geo"] == nil && m["call"] == nil && m["replyTo"] == nil && m["fwd"] == nil
+        func has(_ k: String) -> Bool { guard let v = m[k] else { return false }; return !(v is NSNull) }
+        return !has("poll") && !has("list") && !has("geo") && !has("call") && !has("replyTo") && !has("fwd") && !has("gift") && !has("wallet")
     }
 
     private var roundBody: some View {

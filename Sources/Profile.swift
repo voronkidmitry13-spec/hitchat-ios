@@ -60,8 +60,8 @@ struct ProfileScreen: View {
             Button("Удалить", role: .destructive) { if let a = archiveSel { Task { _ = try? await API.delete("/api/stories/archive/\(a.s("id"))"); await load() } } }
             Button("Отмена", role: .cancel) {}
         }
-        .fullScreenCover(item: Binding(get: { giftOpen.map { StrBox(id: $0.s("id")) } }, set: { if $0 == nil { giftOpen = nil } })) { _ in
-            if let g = giftOpen { GiftDetail(g: g, own: own) }
+        .sheet(item: Binding(get: { giftOpen.map { StrBox(id: $0.s("id")) } }, set: { if $0 == nil { giftOpen = nil } })) { _ in
+            if let g = giftOpen { GiftDetail(g: g, own: own).environmentObject(st) }
         }
     }
 
@@ -400,125 +400,6 @@ struct UserProfileView: View {
 }
 
 /// Gift page: big card, name, number, rarity of each part.
-struct GiftDetail: View {
-    @EnvironmentObject var st: Store
-    @Environment(\.dismiss) private var dismiss
-    @State var g: J
-    let own: Bool
-    @State private var panel = ""
-    @State private var input = ""
-    @State private var busy = false
-    @State private var note = ""
-    @State private var fee = 0.05
-
-    private var listPrice: Double? { let p = g.o("listing")?.d("price") ?? 0; return p > 0 ? p : nil }
-    private func isk(_ v: Double) -> String { v == v.rounded() ? money(v) : fmtP(v) }
-
-    var body: some View {
-        let b = g.o("backdrop") ?? [:], m = g.o("model") ?? [:], y = g.o("symbol") ?? [:]
-        let lp = listPrice
-        AppPage(title: "\(g.s("name")) #\(g.i("number"))") {
-        VStack(spacing: 14) {
-            GiftCard(g: g).frame(width: 200, height: 200).padding(.top, 20)
-            Text("\(g.s("name")) #\(g.i("number"))").font(.system(size: 22, weight: .heavy)).foregroundColor(Pal.onSurface)
-            if g.i("supply") > 0 { Text("\(money(Double(g.i("number")))) из \(money(Double(g.i("supply"))))").font(.system(size: 14, weight: .semibold)).foregroundColor(Pal.onVariant) }
-            if own {
-                HStack(spacing: 10) {
-                    tile("Передать", "paperplane.fill", panel == "transfer", lp == nil) { panel = panel == "transfer" ? "" : "transfer"; input = "" }
-                    tile(g.b("pinned") ? "Снять" : "Носить", "rosette", g.b("pinned"), lp == nil) {
-                        act("/api/market/gifts/\(g.s("id"))/pin", ["pinned": !g.b("pinned")], g.b("pinned") ? "Подарок скрыт из профиля" : "Подарок показывается в профиле")
-                    }
-                    if lp != nil { tile("Снять с продажи", "xmark", true, true) { act("/api/market/gifts/\(g.s("id"))/list", ["price": NSNull()], "Подарок снят с продажи") } }
-                    else { tile("Продать", "diamond.fill", panel == "sell", true) { panel = panel == "sell" ? "" : "sell"; input = "" } }
-                }.padding(.horizontal, 16)
-                if let p = lp {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("На маркете за \(isk(p)) ISK").font(.system(size: 16, weight: .semibold))
-                        Text("После комиссии \(Int(fee * 100))% вы получите \(isk(p * (1 - fee))) ISK").font(.system(size: 13)).opacity(0.85)
-                    }.foregroundColor(Pal.onPrimaryContainer).frame(maxWidth: .infinity, alignment: .leading).padding(14).background(Pal.primaryContainer).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).padding(.horizontal, 16)
-                } else if !panel.isEmpty {
-                    HStack(spacing: 8) {
-                        TextField(panel == "sell" ? "Цена в ISK" : "@username получателя", text: $input).keyboardType(panel == "sell" ? .numberPad : .asciiCapable)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled().padding(.horizontal, 16).frame(height: 54).background(Pal.container).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        Button {
-                            if panel == "sell" { act("/api/market/gifts/\(g.s("id"))/list", ["price": Int(input) ?? 0], "Подарок выставлен на маркет") }
-                            else { act("/api/market/gifts/\(g.s("id"))/transfer", ["username": input.trimmingCharacters(in: CharacterSet(charactersIn: "@ "))], "Подарок передан") }
-                        } label: {
-                            Text(panel == "sell" ? "Выставить" : "Передать").font(.system(size: 15, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer).padding(.horizontal, 14).frame(height: 54).background(Pal.primaryContainer).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        }.disabled(input.isEmpty || busy)
-                    }.padding(.horizontal, 16)
-                    if panel == "sell" {
-                        Text("Комиссия маркета \(Int(fee * 100))%" + (Double(input).map { " · вы получите \(isk($0 * (1 - fee))) ISK" } ?? "")).font(.system(size: 13)).foregroundColor(Pal.onVariant).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
-                    }
-                }
-            } else if let p = lp {
-                HStack(spacing: 8) {
-                    Button { act("/api/market/gifts/\(g.s("id"))/resell-buy", [:], "Подарок куплен") } label: {
-                        Text("Купить за \(isk(p)) ISK").font(.system(size: 16, weight: .bold)).foregroundColor(Pal.onPrimary).frame(maxWidth: .infinity).frame(height: 50).background(Pal.primary).clipShape(Capsule())
-                    }.disabled(busy)
-                    Button { panel = panel == "offer" ? "" : "offer"; input = "" } label: {
-                        Text("Оффер").font(.system(size: 16, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer).padding(.horizontal, 22).frame(height: 50).background(Pal.primaryContainer).clipShape(Capsule())
-                    }
-                }.padding(.horizontal, 16)
-                if panel == "offer" {
-                    HStack(spacing: 8) {
-                        TextField("Ваша цена, ISK (ниже \(isk(p)))", text: $input).keyboardType(.numberPad).padding(.horizontal, 16).frame(height: 54).background(Pal.container).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        Button { offer() } label: {
-                            Text("Отправить").font(.system(size: 15, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer).padding(.horizontal, 14).frame(height: 54).background(Pal.primaryContainer).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        }.disabled(input.isEmpty || busy)
-                    }.padding(.horizontal, 16)
-                    Text("Предложение придёт продавцу в личный чат. Если он согласится, подарок будет куплен за вашу цену.").font(.system(size: 13)).foregroundColor(Pal.onVariant).padding(.horizontal, 20)
-                }
-            }
-            if !note.isEmpty { Text(note).font(.system(size: 14, weight: .semibold)).foregroundColor(Pal.primary).padding(.horizontal, 16) }
-            VStack(spacing: 0) {
-                row("Модель", m.s("name"), m.i("pct")); Divider()
-                row("Фон", b.s("name"), b.i("pct")); Divider()
-                row("Узор", y.s("name"), y.i("pct"))
-            }.padding(.horizontal, 16).card(RoundedRectangle(cornerRadius: 22, style: .continuous)).padding(.horizontal, 17)
-            Spacer(minLength: 20)
-        }.frame(maxWidth: .infinity)
-        }
-        .task { if let d = try? await API.get("/api/market") { fee = d.d("giftFee") > 0 ? d.d("giftFee") : 0.05 } }
-    }
-
-    private func tile(_ t: String, _ icon: String, _ on: Bool, _ enabled: Bool, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) {
-            VStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 22))
-                Text(t).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
-            }.foregroundColor(on ? Pal.onPrimary : Pal.primary).frame(maxWidth: .infinity).frame(height: 70).background(on ? Pal.primary : Pal.container).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)).opacity(enabled ? 1 : 0.45)
-        }.buttonStyle(.plain).disabled(!enabled)
-    }
-
-    private func act(_ path: String, _ body: J, _ ok: String) {
-        if busy { return }
-        busy = true; note = ""
-        Task {
-            do { _ = try await API.post(path, body); await st.refresh(); note = ok; try? await Task.sleep(nanoseconds: 700_000_000); dismiss() }
-            catch { note = error.localizedDescription }
-            busy = false
-        }
-    }
-
-    private func offer() {
-        busy = true; note = ""
-        Task {
-            do {
-                let r = try await API.post("/api/market/gifts/\(g.s("id"))/offer", ["price": Int(input) ?? 0])
-                await st.refresh(); note = "Оффер отправлен продавцу"
-                _ = r
-                try? await Task.sleep(nanoseconds: 700_000_000); dismiss()
-            } catch { note = error.localizedDescription }
-            busy = false
-        }
-    }
-
-    private func row(_ k: String, _ v: String, _ pct: Int) -> some View {
-        HStack { Text(k).foregroundColor(Pal.onVariant); Spacer(); Text(v.isEmpty ? "—" : v).foregroundColor(Pal.onSurface).fontWeight(.semibold); if pct > 0 { Text("\(pct)%").font(.system(size: 12)).foregroundColor(Pal.onVariant) } }.padding(.vertical, 12)
-    }
-}
-
 /// The four movable blocks of a profile in the owner's order (anything missing goes to the end).
 func profileLayoutOrder(_ l: [String]) -> [String] {
     let all = ["music", "channel", "username", "about"]

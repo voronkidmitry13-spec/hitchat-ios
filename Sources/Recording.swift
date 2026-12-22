@@ -192,6 +192,14 @@ final class RoundBox: ObservableObject {
         } else if paused { paused = false; player.play() }
         else { paused = true; player.pause() }
     }
+    func scrub(_ p: CGPoint, side: CGFloat) {
+        guard sound, let d = player.currentItem?.duration.seconds, d.isFinite, d > 0 else { return }
+        var a = atan2(Double(p.x - side / 2), Double(side / 2 - p.y))   // 0 at the top, clockwise
+        if a < 0 { a += 2 * .pi }
+        let f = min(0.995, max(0, a / (2 * .pi)))
+        progress = f
+        player.seek(to: CMTime(seconds: f * d, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
     func stopSound() { sound = false; paused = false; progress = 0; player.isMuted = true; player.play() }
 }
 
@@ -234,6 +242,8 @@ struct RoundVideoView: View {
             }
         }
         .frame(width: 230, height: 230)
+        .contentShape(Circle())
+        .simultaneousGesture(DragGesture(minimumDistance: 6).onChanged { v in box.scrub(v.location, side: 230) })
         .scaleEffect(box.sound ? 1.14 : 1)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: box.sound)
         .zIndex(box.sound ? 1 : 0)

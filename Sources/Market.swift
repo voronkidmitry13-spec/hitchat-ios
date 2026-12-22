@@ -66,14 +66,10 @@ struct CoinsPage: View {
 struct GiftCard: View {
     let g: J
     var body: some View {
-        let b = g.o("backdrop") ?? [:], m = g.o("model") ?? [:]
-        let c1 = b.s("c1").isEmpty ? g.s("bg") : b.s("c1"), c2 = b.s("c2").isEmpty ? "2B2140" : b.s("c2")
         VStack(spacing: 6) {
-            ZStack {
-                LinearGradient(colors: [Color(hex: c1.isEmpty ? "6750A4" : c1), Color(hex: c2)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                if !m.s("img").isEmpty, let u = API.url(m.s("img")) { CImage(url: u) { i in i.resizable().scaledToFit() } placeholder: { ProgressView().tint(.white) }.padding(14) }
-                else { Text(m.s("emoji").isEmpty ? "🎁" : m.s("emoji")).font(.system(size: 52)) }
-                if g.b("pinned") { Image(systemName: "pin.fill").font(.system(size: 11)).foregroundColor(.white).padding(6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing) }
+            ZStack(alignment: .topTrailing) {
+                GiftArt(g: g)
+                if g.b("pinned") { Image(systemName: "pin.fill").font(.system(size: 11)).foregroundColor(.white).padding(6) }
             }.frame(height: 104).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             VStack(spacing: 1) {
                 Text(g.s("name")).font(.system(size: 13, weight: .bold)).foregroundColor(Pal.onSurface).lineLimit(1)
