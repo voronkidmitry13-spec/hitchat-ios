@@ -109,7 +109,7 @@ struct AttachPanel: View {
     var onGeo: (Double, Double, String) -> Void
     var onPoll: (J) -> Void
     var onList: (J) -> Void
-    var onMoney: (Double) -> Void
+    var onMoney: (Double, String?) -> Void
 
     @AppStorage("attach.tab") private var tabRaw = AttachTab.gallery.rawValue
     private var tab: AttachTab { AttachTab(rawValue: tabRaw) ?? .gallery }
@@ -283,18 +283,38 @@ struct ListForm: View {
 }
 
 struct MoneyForm: View {
-    var onSend: (Double) -> Void
+    var onSend: (Double, String?) -> Void
     @State private var amount = ""
+    @State private var balance = 0.0
+    @State private var coins: [J] = []
+    @State private var sel: String? = nil
     private var value: Double { Double(amount.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+    private var held: Double { sel == nil ? balance : (coins.first { $0.s("id") == sel }?.d("held") ?? 0) }
+    private var sym: String { sel == nil ? "ISK" : (coins.first { $0.s("id") == sel }?.s("symbol") ?? "") }
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "diamond.fill").font(.system(size: 34)).foregroundColor(.white).frame(width: 74, height: 74).background(Color(hex: "F59A23")).clipShape(RoundedRectangle(cornerRadius: 22))
             Text("Перевод Искр").font(.system(size: 20, weight: .bold)).foregroundColor(Pal.onSurface)
-            TextField("Сумма, ISK", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.center).font(.system(size: 28, weight: .bold)).padding(12).background(Pal.containerHigh).clipShape(RoundedRectangle(cornerRadius: 16)).padding(.horizontal, 50)
-            Button { onSend(value); amount = "" } label: {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    chip(nil, "ISK · " + fmtAmt(balance))
+                    ForEach(coins.map(Box.init)) { c in chip(c.id, c.j.s("symbol") + " · " + fmtAmt(c.j.d("held"))) }
+                }.padding(.horizontal, 16)
+            }
+            TextField("Сумма, " + sym, text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.center).font(.system(size: 28, weight: .bold)).padding(12).background(Pal.containerHigh).clipShape(RoundedRectangle(cornerRadius: 16)).padding(.horizontal, 50)
+            Text("Доступно: " + fmtAmt(held) + " " + sym).font(.system(size: 13)).foregroundColor(Pal.onVariant)
+            Button { onSend(value, sel); amount = "" } label: {
                 Text("Отправить").font(.system(size: 17, weight: .semibold)).padding(.horizontal, 40).frame(height: 48).background(value > 0 ? Pal.primary : Pal.primary.opacity(0.4)).foregroundColor(Pal.onPrimary).clipShape(Capsule())
-            }.disabled(value <= 0)
+            }.disabled(value <= 0 || value > held + 1e-9)
         }.frame(maxHeight: .infinity).padding(.bottom, 50)
+        .task { if let d = try? await API.get("/api/coins") { balance = d.d("balance"); coins = d.a("coins").filter { $0.d("held") > 0 } } }
+    }
+
+    private func chip(_ id: String?, _ title: String) -> some View {
+        Button { sel = id; amount = "" } label: {
+            Text(title).font(.system(size: 14, weight: .semibold)).foregroundColor(sel == id ? Pal.onPrimaryContainer : Pal.onVariant)
+                .padding(.horizontal, 14).frame(height: 34).background(sel == id ? Pal.primaryContainer : Pal.containerHigh).clipShape(Capsule())
+        }.buttonStyle(.plain)
     }
 }
 

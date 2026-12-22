@@ -382,7 +382,7 @@ struct ChatView: View {
                                 onGeo: { lat, lon, label in panel = nil; send(["geo": ["lat": lat, "lon": lon, "label": label] as J]) },
                                 onPoll: { j in panel = nil; send(["poll": j]) },
                                 onList: { j in panel = nil; send(["list": j]) },
-                                onMoney: { amt in panel = nil; sendMoney(amt) })
+                                onMoney: { amt, coin in panel = nil; sendMoney(amt, coin) })
                 } else {
                     StickerPanel(onEmoji: { e in text += e }, onSticker: { pack, sid in send(["sticker": ["pack": pack, "id": sid] as J]) }, onBackspace: { if text.hasSuffix(":"), let r = text.range(of: ":ce-[a-f0-9]{8}:$", options: .regularExpression) { text.removeSubrange(r) } else if !text.isEmpty { text.removeLast() } })
                 }
@@ -501,8 +501,10 @@ struct ChatView: View {
         }
     }
 
-    private func sendMoney(_ amount: Double) {
-        Task { do { _ = try await API.post("/api/wallet/send", ["chatId": id, "amount": amount]); await st.refresh() } catch { note = error.localizedDescription } }
+    private func sendMoney(_ amount: Double, _ coinId: String? = nil) {
+        var b: J = ["chatId": id, "amount": amount, "kind": coinId == nil ? "isk" : "coin"]
+        if let c = coinId { b["coinId"] = c }
+        Task { do { _ = try await API.post("/api/wallet/send", b); await st.refresh() } catch { note = error.localizedDescription } }
     }
 
     private func sendFile(_ u: URL) {

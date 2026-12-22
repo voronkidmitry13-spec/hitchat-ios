@@ -73,6 +73,7 @@ struct ProfileScreen: View {
 
             AvatarView(url: u.s("avatar"), initials: initialsOf(u.s("name")), color: u.s("color"), size: 108)
                 .padding(5).background(Pal.pageBg, in: Circle()).shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                .padding(6).overlay(SegmentedRing(viewed: content.a("stories").map { $0.b("viewed") }, lineWidth: 3.5))
                 .overlay(alignment: .bottomTrailing) { if !own && u.b("online") { Circle().fill(Color(hex: "2FB36B")).frame(width: 20, height: 20).overlay(Circle().stroke(Pal.pageBg, lineWidth: 3)).offset(x: -8, y: -8) } }
         }
         .overlay(alignment: .bottom) { wornGifts }

@@ -28,6 +28,7 @@ struct ChatsView: View {
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottomTrailing) {
+                FxOverlay().frame(height: 230).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 VStack(spacing: 0) {
                     if st.chats.isEmpty && !Store.demo {
                         chatsHeader
@@ -99,7 +100,7 @@ struct ChatsView: View {
                         ForEach(Array(pool.enumerated()).reversed(), id: \.element.id) { i, g in
                             AvatarView(url: g.author.s("avatar"), initials: initialsOf(g.author.s("name")), color: g.author.s("color"), size: 38).padding(2.5)
                                 .background(Pal.pageBg, in: Circle())
-                                .overlay(Circle().stroke(g.allViewed ? AnyShapeStyle(Color.gray.opacity(0.5)) : AnyShapeStyle(LinearGradient(colors: [Color(hex: "3DBE8B"), Color(hex: "3B8FE0")], startPoint: .top, endPoint: .bottom)), lineWidth: 2.5))
+                                .overlay(SegmentedRing(viewed: g.stories.map { $0.b("viewed") }, lineWidth: 2.5))
                                 .offset(x: CGFloat(i) * 24)
                         }
                     }.frame(width: 43 + CGFloat(max(0, pool.count - 1)) * 24, height: 43, alignment: .leading)
@@ -385,7 +386,27 @@ struct ChatRow: View {
     }
 }
 
+/// Call history line like on Android: direction, missed / rejected / cancelled / duration.
+private func callSummary(_ c: J, meId: String) -> (text: String, bad: Bool, outgoing: Bool) {
+    let f1 = ISO8601DateFormatter(); f1.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let f2 = ISO8601DateFormatter()
+    func ms(_ s: String) -> Double? { (f1.date(from: s) ?? f2.date(from: s))?.timeIntervalSince1970 }
+    let out = c.s("caller") == meId
+    let kind = c.s("mode") == "video" ? "видеозвонок" : "аудиозвонок"
+    let status = c.s("status")
+    var secs = 0
+    if let a = ms(c.s("answeredAt")), let e = ms(c.s("endedAt")), e > a { secs = Int(e - a) }
+    if (status == "missed" || status == "cancelled") && !out { return ("Пропущенный " + kind, true, out) }
+    if status == "rejected" { return (out ? "Отклонённый " + kind : "Вы отклонили " + kind, true, out) }
+    if status == "cancelled" { return ("Отменённый " + kind, true, out) }
+    if status == "missed" { return ("Нет ответа · " + kind, true, out) }
+    if status == "active" || status == "ringing" { return ("Идёт " + kind, false, out) }
+    if secs > 0 { return ((out ? "Исходящий " : "Входящий ") + kind + String(format: " · %d:%02d", secs / 60, secs % 60), false, out) }
+    return ((out ? "Исходящий " : "Входящий ") + kind, false, out)
+}
+
 struct CallsView: View {
+    @EnvironmentObject var st: Store
     @Environment(\.barInset) private var barInset
     @State private var calls: [J] = []
     @State private var loaded = false
@@ -405,12 +426,16 @@ struct CallsView: View {
                             Button { if !c.j.s("chatId").isEmpty { CallManager.shared.start(chatId: c.j.s("chatId"), video: c.j.s("mode") == "video") } } label: { HStack(spacing: 14) {
                                 Image(systemName: c.j.s("mode") == "video" ? "video.fill" : "phone.fill").foregroundColor(Pal.onPrimaryContainer)
                                     .frame(width: 48, height: 48).background(Pal.primaryContainer).clipShape(Circle())
-                                VStack(alignment: .leading) {
-                                    Text(c.j.s("title").isEmpty ? (c.j.o("peer")?.s("name") ?? "Звонок") : c.j.s("title")).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
-                                    Text(ago(c.j.s("createdAt"))).font(.system(size: 14)).foregroundColor(Pal.onVariant)
+                                let sm = callSummary(c.j, meId: st.me.s("id"))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(c.j.s("title").isEmpty ? (c.j.o("peer")?.s("name") ?? "Звонок") : c.j.s("title")).font(.system(size: 17, weight: .semibold)).foregroundColor(sm.bad && !sm.outgoing ? Pal.error : Pal.onSurface)
+                                    HStack(spacing: 4) {
+                                        Image(systemName: sm.bad ? "phone.arrow.down.left" : (sm.outgoing ? "phone.arrow.up.right" : "phone.arrow.down.left")).font(.system(size: 12, weight: .bold)).foregroundColor(sm.bad ? Pal.error : Color(hex: "2FB36B"))
+                                        Text(sm.text + " · " + ago(c.j.s("startedAt").isEmpty ? c.j.s("createdAt") : c.j.s("startedAt"))).font(.system(size: 14)).foregroundColor(Pal.onVariant).lineLimit(1)
+                                    }
                                 }
                                 Spacer()
-                                Image(systemName: "phone.arrow.up.right").foregroundColor(Pal.primary)
+                                Image(systemName: c.j.s("mode") == "video" ? "video" : "phone").foregroundColor(Pal.primary)
                             }.padding(.horizontal, 16).padding(.vertical, 8) }.buttonStyle(.plain)
                         }
                     }

@@ -136,6 +136,10 @@ struct ProfileSettings: View {
                 AvatarView(url: st.me.s("avatar"), initials: initialsOf(st.me.s("name")), color: st.me.s("color"), size: 104)
                     .overlay(alignment: .bottomTrailing) { Image(systemName: "camera.fill").font(.system(size: 14)).foregroundColor(.white).padding(8).background(Pal.primary).clipShape(Circle()) }
             }
+            SectionLabel("Баннер профиля")
+            BannerView(banner: st.me.s("banner"), accent: Color(hex: st.me.s("color").isEmpty ? "6D4FE0" : st.me.s("color")), height: 140)
+                .frame(height: 140).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)).padding(.horizontal, 16)
+                .overlay { if st.me.s("banner").isEmpty { Text("Баннера нет").font(.system(size: 14)).foregroundColor(.white.opacity(0.85)) } }
             PhotosPicker(selection: $bannerPick, matching: .images) {
                 Label("Сменить баннер профиля", systemImage: "photo.on.rectangle").font(.system(size: 15, weight: .semibold)).foregroundColor(Pal.primary)
             }
@@ -259,6 +263,7 @@ struct OptRow: View {
 struct AppearancePage: View {
     @AppStorage(Pref.theme) private var theme = "system"
     @AppStorage("pref.accent") private var accent = -1.0
+    @AppStorage("pref.fx") private var fx = fxDefault
     var body: some View {
         SubPage(title: "Оформление") {
             SectionLabel("Цвет приложения")
@@ -271,6 +276,15 @@ struct AppearancePage: View {
                             Spacer()
                             if accent == c.0 { Image(systemName: "checkmark").foregroundColor(Pal.primary) }
                         }.padding(.horizontal, 18).padding(.vertical, 10).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+            }
+            SectionLabel("Падающие эффекты")
+            SectionCard {
+                ForEach([("off", "Нет"), ("snow", "Снег"), ("leaves", "Листья"), ("sakura", "Сакура"), ("matrix", "Матрица")], id: \.0) { t in
+                    Button { fx = t.0 } label: {
+                        HStack { Text(t.1).font(.system(size: 17, weight: fx == t.0 ? .bold : .regular)).foregroundColor(Pal.onSurface); Spacer(); if fx == t.0 { Image(systemName: "checkmark").foregroundColor(Pal.primary) } }
+                            .padding(18).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
             }

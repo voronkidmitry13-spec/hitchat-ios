@@ -69,12 +69,12 @@ struct StoriesBar: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 14) {
-                bubble(author: st.me, name: "Моя история", ring: mine != nil ? (mine!.allViewed ? .gray : .active) : .none, plus: false) {
+                bubble(author: st.me, name: "Моя история", viewed: mine?.stories.map { $0.b("viewed") } ?? [], plus: false) {
                     if let m = mine, let i = groups.firstIndex(where: { $0.id == m.id }) { viewer = StoryStart(group: i) } else { creating = true }
                 } plusTap: { creating = true }
                 ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
                     if g.id != st.me.s("id") {
-                        bubble(author: g.author, name: (g.author.s("name")).split(separator: " ").first.map(String.init) ?? "", ring: g.allViewed ? .gray : .active, plus: false) { viewer = StoryStart(group: i) } plusTap: {}
+                        bubble(author: g.author, name: (g.author.s("name")).split(separator: " ").first.map(String.init) ?? "", viewed: g.stories.map { $0.b("viewed") }, plus: false) { viewer = StoryStart(group: i) } plusTap: {}
                     }
                 }
             }.padding(.horizontal, 16).padding(.vertical, 6)
@@ -83,15 +83,13 @@ struct StoriesBar: View {
         .fullScreenCover(isPresented: $creating) { NewStorySheet() }
     }
 
-    enum Ring { case none, active, gray }
-
-    private func bubble(author: J, name: String, ring: Ring, plus: Bool, tap: @escaping () -> Void, plusTap: @escaping () -> Void) -> some View {
+    private func bubble(author: J, name: String, viewed: [Bool], plus: Bool, tap: @escaping () -> Void, plusTap: @escaping () -> Void) -> some View {
         VStack(spacing: 5) {
             ZStack(alignment: .bottomTrailing) {
                 Button(action: tap) {
                     AvatarView(url: author.s("avatar"), initials: initialsOf(author.s("name")), color: author.s("color"), size: 58)
-                        .padding(3)
-                        .overlay(Circle().stroke(ring == .active ? AnyShapeStyle(LinearGradient(colors: [Pal.primary, Color(hex: "E5457A")], startPoint: .topLeading, endPoint: .bottomTrailing)) : AnyShapeStyle(ring == .gray ? Pal.onVariant.opacity(0.5) : Color.clear), lineWidth: 2.5))
+                        .padding(4)
+                        .overlay(SegmentedRing(viewed: viewed, lineWidth: 3))
                 }.buttonStyle(.plain).accessibilityIdentifier("story-" + name)
                 if plus {
                     Button(action: plusTap) {
@@ -102,6 +100,23 @@ struct StoriesBar: View {
             }
             Text(name).font(.system(size: 12)).foregroundColor(Pal.onSurface).lineLimit(1).frame(width: 66)
         }
+    }
+}
+
+/// Round story ring split into one arc per story: unseen arcs in the app colour, seen ones grey.
+struct SegmentedRing: View {
+    let viewed: [Bool]
+    var lineWidth: CGFloat = 3
+    var body: some View {
+        let n = viewed.count
+        ZStack {
+            ForEach(0..<n, id: \.self) { i in
+                let gap = n > 1 ? min(0.02, 0.4 / Double(n)) : 0
+                Circle().trim(from: Double(i) / Double(n) + gap / 2, to: Double(i + 1) / Double(n) - gap / 2)
+                    .stroke(viewed[i] ? Pal.onVariant.opacity(0.5) : Pal.primary, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+        }.padding(lineWidth / 2)
     }
 }
 
