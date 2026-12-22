@@ -154,7 +154,7 @@ struct ProfileScreen: View {
                     }
                     Spacer()
                     Image(systemName: player.currentId == t.s("id") && player.playing ? "pause.fill" : "play.fill").font(.system(size: 22)).foregroundColor(.white)
-                }.padding(14).background(LinearGradient(colors: [Color(hex: mc.s("bg").isEmpty ? "6D4FE0" : String(mc.s("bg").drop(while: { $0 == "#" }))), Color(hex: "3B2A8F")], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+                }.padding(14).background(LinearGradient(colors: [accent, Color(hex: "3B2A8F")], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
             }.buttonStyle(BounceStyle()).padding(.horizontal, 17)
         }
     }

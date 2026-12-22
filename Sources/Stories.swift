@@ -13,7 +13,7 @@ func groupStories(_ list: [J], me: String) -> [StoryGroup] {
     var order: [String] = []
     var map: [String: [J]] = [:]
     for s in list {
-        let u = s.s("userId")
+        let u = s.o("author")?.s("id").nilIfEmpty ?? s.s("userId")   // channel stories form their own ring
         if map[u] == nil { order.append(u) }
         map[u, default: []].append(s)
     }
@@ -251,3 +251,5 @@ struct StoryViewer: View {
     }
 }
 
+
+extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }
