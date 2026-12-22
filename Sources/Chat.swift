@@ -426,7 +426,6 @@ struct ChatView: View {
             .animation(.easeOut(duration: 0.18), value: lockedRec)
             panelView
         }
-        }
     }
 
     private func banner(_ t: String, _ s: String, _ icon: String, _ close: @escaping () -> Void) -> some View {
