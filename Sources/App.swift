@@ -142,6 +142,7 @@ struct MainShell: View {
         .sheet(isPresented: $fullPlayer) { FullPlayerView().environmentObject(player) }
         .fullScreenCover(isPresented: Binding(get: { call.phase != .idle }, set: { _ in })) { CallView(call: call) }
         .overlay { MiniAppHost() }
+        .environment(\.openURL, inAppOpenURL)
         .overlay(alignment: .top) {
             if !call.notice.isEmpty {
                 Text(call.notice).font(.system(size: 15, weight: .semibold)).foregroundColor(Pal.onSurface).padding(.horizontal, 18).padding(.vertical, 10).glass(Capsule()).padding(.top, 8)

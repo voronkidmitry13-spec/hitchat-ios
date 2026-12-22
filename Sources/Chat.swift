@@ -250,7 +250,7 @@ struct ChatView: View {
 
     private func botButton(_ label: String, _ data: String) {
         if data == "__app__" { if let b = cur.a("participants").first(where: { $0.b("bot") }) { MiniAppManager.shared.open(botId: b.s("id")) } }
-        else if data.hasPrefix("__url__") { if let u = URL(string: String(data.dropFirst(7))) { UIApplication.shared.open(u) } }
+        else if data.hasPrefix("__url__") { if let u = URL(string: String(data.dropFirst(7))) { InAppBrowser.open(u) } }
         else { send(["text": data]) }
     }
 
