@@ -33,7 +33,6 @@ struct ChatsView: View {
                         chatsHeader
                         Spacer(); ProgressView(); Spacer()
                     } else {
-                        chatsHeader
                         GeometryReader { geo in
                             ScrollViewReader { proxy in
                                 ScrollView {
@@ -59,6 +58,7 @@ struct ChatsView: View {
                                         else if y < -30 && storiesOpen { withAnimation(.easeOut(duration: 0.25)) { storiesOpen = false } }
                                     })
                                 }
+                                .safeAreaInset(edge: .top, spacing: 0) { chatsHeader }
                                 .refreshable { await st.refresh(); await st.loadStories() }
                                 .onAppear { hideTop(proxy) }
                                 .onChange(of: st.chats.count) { _ in if !didHide { hideTop(proxy) } }
@@ -95,14 +95,14 @@ struct ChatsView: View {
                 ProgressView().padding(.horizontal, 6)
             } else if !storiesOpen && !pool.isEmpty {
                 Button { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { storiesOpen = true } } label: {
-                    HStack(spacing: -16) {
-                        ForEach(Array(pool.enumerated()), id: \.element.id) { i, g in
+                    ZStack(alignment: .leading) {
+                        ForEach(Array(pool.enumerated()).reversed(), id: \.element.id) { i, g in
                             AvatarView(url: g.author.s("avatar"), initials: initialsOf(g.author.s("name")), color: g.author.s("color"), size: 38).padding(2.5)
                                 .background(Pal.pageBg, in: Circle())
                                 .overlay(Circle().stroke(g.allViewed ? AnyShapeStyle(Color.gray.opacity(0.5)) : AnyShapeStyle(LinearGradient(colors: [Color(hex: "3DBE8B"), Color(hex: "3B8FE0")], startPoint: .top, endPoint: .bottom)), lineWidth: 2.5))
-                                .zIndex(Double(10 - i))
+                                .offset(x: CGFloat(i) * 24)
                         }
-                    }.padding(.horizontal, 4)
+                    }.frame(width: 43 + CGFloat(max(0, pool.count - 1)) * 24, height: 43, alignment: .leading)
                 }.buttonStyle(.plain)
             }
             Button { newStory = true } label: {
