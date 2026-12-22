@@ -38,7 +38,7 @@ struct ProfileScreen: View {
                         MarkedName(u: u, size: 28).font(.system(size: 28, weight: .heavy)).foregroundColor(Pal.onSurface).multilineTextAlignment(.center)
                         if u.b("bot") { Text("БОТ").font(.system(size: 11, weight: .bold)).foregroundColor(Pal.onPrimaryContainer).padding(.horizontal, 8).padding(.vertical, 2).background(Pal.primaryContainer, in: Capsule()) }
                     }.padding(.horizontal, 20)
-                    Text(own ? "в сети" : (u.b("online") ? "в сети" : "был(а) недавно")).font(.system(size: 15)).foregroundColor(own || u.b("online") ? Color(hex: "2FB36B") : Pal.onVariant)
+                    Text(own ? "в сети" : (u.b("online") ? "в сети" : (u.s("lastSeen").isEmpty ? "был(а) недавно" : "был(а) " + ago(u.s("lastSeen"))))).font(.system(size: 15)).foregroundColor(own || u.b("online") ? Color(hex: "2FB36B") : Pal.onVariant)
                 }
                 if !own { tiles.padding(.top, 18) }
                 musicCard.padding(.top, 12)
@@ -312,7 +312,7 @@ struct ProfileScreen: View {
 
     private func message() {
         Task {
-            if (try? await API.post("/api/chats", ["userId": id])) != nil { await st.refresh(); st.tab = 0; dismiss() }
+            if let d = try? await API.post("/api/chats", ["userId": id]) { let cid = d.o("chat")?.s("id") ?? d.s("id"); await st.refresh(); st.tab = 0; st.openChatId = cid; dismiss() }
         }
     }
 
