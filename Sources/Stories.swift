@@ -29,12 +29,13 @@ let storyPalettes: [(String, String)] = [("#6D4FE0", "#B06CF0"), ("#E53935", "#F
 /// A story as a card: picture, or the text on its gradient.
 struct StoryBackdrop: View {
     let s: J
+    var live = false          // only the story viewer plays video (with sound); tiles show a still frame
     var body: some View {
         ZStack {
             LinearGradient(colors: [Color(hex: s.s("color").isEmpty ? "65558F" : s.s("color")), Color(hex: s.s("color2").isEmpty ? (s.s("color").isEmpty ? "65558F" : s.s("color")) : s.s("color2"))], startPoint: .topLeading, endPoint: .bottomTrailing)
             if let m = s["media"] as? J, !m.s("url").isEmpty {
                 if m.s("type").hasPrefix("video") || m.s("url").range(of: "\\.(mp4|mov|m4v|webm)$", options: [.regularExpression, .caseInsensitive]) != nil {
-                    if let u = API.url(m.s("url")) { LoopingVideo(url: u) }
+                    if live, let u = API.url(m.s("url")) { LoopingVideo(url: u) } else { VideoThumb(url: m.s("url")) }
                 } else {
                     CImage(url: API.url(m.s("url"))) { i in i.resizable().scaledToFill() } placeholder: { ProgressView().tint(.white) }
                 }
@@ -129,7 +130,7 @@ struct StoryViewer: View {
         GeometryReader { geo in
             ZStack {
                 Color.black.ignoresSafeArea()
-                StoryBackdrop(s: story).id(story.s("id")).frame(width: geo.size.width, height: geo.size.height).clipped().ignoresSafeArea()
+                StoryBackdrop(s: story, live: true).id(story.s("id")).frame(width: geo.size.width, height: geo.size.height).clipped().ignoresSafeArea()
                 LinearGradient(colors: [.black.opacity(0.5), .clear, .black.opacity(0.5)], startPoint: .top, endPoint: .bottom).ignoresSafeArea().allowsHitTesting(false)
                 Color.clear.contentShape(Rectangle())
                     .gesture(SpatialTapGesture().onEnded { v in if typing { typing = false } else if v.location.x < geo.size.width / 3 { prev() } else { next() } })

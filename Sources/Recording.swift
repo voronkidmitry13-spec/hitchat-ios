@@ -202,22 +202,71 @@ struct RoundPlayerLayer: UIViewRepresentable {
 struct RoundVideoView: View {
     let url: String
     var duration: Double = 0
+    var time = ""
+    var read = false
     @StateObject private var box = RoundBox()
+    @State private var big = false
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            RoundPlayerLayer(player: box.player).frame(width: 220, height: 220).clipShape(Circle())
+        ZStack(alignment: .bottomTrailing) {
+            RoundPlayerLayer(player: box.player).frame(width: 230, height: 230).clipShape(Circle())
             HStack(spacing: 4) {
-                if box.muted { Image(systemName: "speaker.slash.fill").font(.system(size: 11)) }
-                if duration > 0 { Text(String(format: "%d:%02d", Int(duration) / 60, Int(duration) % 60)).font(.system(size: 12, weight: .semibold)).monospacedDigit() }
+                if duration > 0 { Text(String(format: "%d:%02d", Int(duration) / 60, Int(duration) % 60)).monospacedDigit() }
+                if !time.isEmpty { Text(time) }
+                if read { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)) }
             }
-            .foregroundColor(.white).padding(.horizontal, 8).padding(.vertical, 4).background(Color.black.opacity(0.45)).clipShape(Capsule()).padding(.leading, 14).padding(.bottom, 10)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(.white).padding(.horizontal, 8).padding(.vertical, 4).background(Color.black.opacity(0.45)).clipShape(Capsule()).padding(.trailing, 14).padding(.bottom, 12)
         }
-        .frame(width: 220, height: 220)
+        .frame(width: 230, height: 230)
         .contentShape(Circle())
-        .onTapGesture { box.toggleSound() }
+        .onTapGesture { big = true; box.pause() }
         .onAppear { box.load(url) }
         .onDisappear { box.pause() }
+        .fullScreenCover(isPresented: $big, onDismiss: { box.load(url) }) { RoundFullView(url: url, duration: duration) }
     }
+}
+
+/// Tap on a round video: it grows to most of the screen over a blurred chat, plays with sound; tap closes.
+struct RoundFullView: View {
+    @Environment(\.dismiss) private var dismiss
+    let url: String
+    var duration: Double = 0
+    @State private var player = AVPlayer()
+    @State private var playing = true
+    @State private var progress = 0.0
+    @State private var obs: Any? = nil
+    var body: some View {
+        GeometryReader { g in
+            let side = min(g.size.width - 24, 420)
+            ZStack {
+                Color.black.opacity(0.78).ignoresSafeArea()
+                RoundPlayerLayer(player: player).frame(width: side, height: side).clipShape(Circle())
+                    .overlay(Circle().trim(from: 0, to: progress).stroke(Color.white, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)))
+                    .overlay { if !playing { Image(systemName: "play.fill").font(.system(size: 44)).foregroundColor(.white.opacity(0.9)).shadow(radius: 6) } }
+                    .onTapGesture { if playing { player.pause() } else { player.play() }; playing.toggle() }
+                VStack { HStack { Spacer(); Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.white).frame(width: 42, height: 42).background(Color.white.opacity(0.18)).clipShape(Circle()) }.padding(16) }; Spacer() }
+            }
+            .gesture(DragGesture().onEnded { v in if abs(v.translation.height) > 120 { dismiss() } })
+        }
+        .background(ClearBackground())
+        .onAppear {
+            guard let u = API.url(url) else { return }
+            try? AVAudioSession.sharedInstance().setCategory(.playback)
+            let it = AVPlayerItem(url: u)
+            player.replaceCurrentItem(with: it); player.isMuted = false; player.play()
+            obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main) { t in
+                let d = it.duration.seconds
+                if d.isFinite && d > 0 { progress = min(1, t.seconds / d) }
+            }
+            NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: it, queue: .main) { _ in dismiss() }
+        }
+        .onDisappear { player.pause(); if let o = obs { player.removeTimeObserver(o) } }
+    }
+}
+
+struct ClearBackground: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView { let v = UIView(); DispatchQueue.main.async { v.superview?.superview?.backgroundColor = .clear }; return v }
+    func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
 // MARK: - voice message in a chat
@@ -315,7 +364,7 @@ struct VoiceBubble: View {
                     .padding(.horizontal, 7).padding(.vertical, 4).background(fg.opacity(0.15)).clipShape(Capsule())
             }.buttonStyle(.plain)
         }
-        .frame(width: 240)
+        .frame(maxWidth: 240)
         .onAppear { vp.fallback = duration }
     }
 }

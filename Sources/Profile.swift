@@ -68,7 +68,7 @@ struct ProfileScreen: View {
     // MARK: cover
     private var cover: some View {
         ZStack(alignment: .bottom) {
-            BannerView(banner: u.s("banner"), accent: accent).frame(maxHeight: .infinity, alignment: .top)
+            BannerView(banner: u.s("banner"), accent: accent, height: 250).frame(maxHeight: .infinity, alignment: .top)
 
             AvatarView(url: u.s("avatar"), initials: initialsOf(u.s("name")), color: u.s("color"), size: 108)
                 .padding(5).background(Pal.pageBg, in: Circle()).shadow(color: .black.opacity(0.2), radius: 8, y: 3)
@@ -261,22 +261,23 @@ struct ProfileScreen: View {
         switch tab {
         case 0: VStack(alignment: .leading, spacing: 10) {
             grid(content.a("stories"), "Историй пока нет") { s in
-                Button { storyStart = StoryStart(group: 0) } label: { StoryBackdrop(s: s).aspectRatio(0.72, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)) }.buttonStyle(.plain)
+                Button { storyStart = StoryStart(group: 0) } label: { Color.clear.aspectRatio(0.72, contentMode: .fit).overlay(StoryBackdrop(s: s)).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)) }.buttonStyle(.plain)
             }
             if own {
                 Text("Архив историй").font(.system(size: 16, weight: .heavy)).foregroundColor(Pal.onSurface).padding(.horizontal, 21).padding(.top, 6)
                 Text("Истории, которые закончились, сохраняются здесь. Их можно опубликовать снова.").font(.system(size: 13)).foregroundColor(Pal.onVariant).padding(.horizontal, 21)
                 if archive.isEmpty { Text("В архиве пока пусто").font(.system(size: 14)).foregroundColor(Pal.onVariant).padding(.horizontal, 21) }
                 else { grid(archive, "") { s in
-                    Button { archiveSel = s } label: { StoryBackdrop(s: s).aspectRatio(0.72, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)).opacity(0.6) }.buttonStyle(.plain)
+                    Button { archiveSel = s } label: { Color.clear.aspectRatio(0.72, contentMode: .fit).overlay(StoryBackdrop(s: s)).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)).opacity(0.6) }.buttonStyle(.plain)
                 } }
             }
         }
         case 1: grid(gifts, "Подарков пока нет") { g in Button { giftOpen = g } label: { giftCell(g) }.buttonStyle(.plain) }
         case 2: grid(content.a("media"), "Медиа пока нет") { m in
             Button { shown = m.s("url") } label: {
-                CImage(url: API.url(m.s("url"))) { i in i.resizable().scaledToFill() } placeholder: { Pal.containerHigh }
-                    .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Color.clear.aspectRatio(1, contentMode: .fit).overlay(
+                    CImage(url: API.url(m.s("url"))) { i in i.resizable().scaledToFill() } placeholder: { Pal.containerHigh }
+                ).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }.buttonStyle(.plain)
         }
         case 3: list(content.a("voice"), "Голосовых нет") { v in AudioBubble(url: v.s("url"), title: "Голосовое · " + ago(v.s("createdAt")), mine: false) }

@@ -163,6 +163,16 @@ struct ChatView: View {
             }.padding(.bottom, barInset)
         }
         .background(chatBackground)
+        .overlay {
+            if cam.active {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
+                    CameraPreview(session: cam.session).frame(width: 280, height: 280).clipShape(Circle())
+                        .overlay(Circle().stroke(holdCancel ? Pal.error : Pal.primary, lineWidth: 4)).shadow(radius: 12)
+                }.allowsHitTesting(false).transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: cam.active)
         .toolbar(.hidden, for: .navigationBar)
         .fileImporter(isPresented: $importer, allowedContentTypes: [importAudio ? .audio : .item], allowsMultipleSelection: true) { r in
             if case .success(let urls) = r { for u in urls { sendFile(u) } }
@@ -394,10 +404,6 @@ struct ChatView: View {
             .animation(.easeOut(duration: 0.18), value: lockedRec)
             panelView
         }
-        .overlay(alignment: .top) {
-            if cam.active {
-                CameraPreview(session: cam.session).frame(width: 230, height: 230).clipShape(Circle()).overlay(Circle().stroke(holdCancel ? Pal.error : Pal.primary, lineWidth: 4)).shadow(radius: 8).offset(y: -250).allowsHitTesting(false)
-            }
         }
     }
 
@@ -598,7 +604,22 @@ struct Bubble: View {
     var body: some View {
         if let s = m["sticker"] as? J { stickerBody(s) }
         else if m["attachment"] == nil && m["poll"] == nil && m["list"] == nil && m["geo"] == nil && m["call"] == nil && m["replyTo"] == nil && m["buttons"] == nil && (1...3).contains(emojiOnlyCount(m.s("text"), ce: m.o("ce"))) { bigEmojiBody }
+        else if isRoundOnly { roundBody }
         else { regularBody }
+    }
+
+    private var isRoundOnly: Bool {
+        guard let a = m["attachment"] as? J, a.b("round"), m.s("text").isEmpty else { return false }
+        return m["poll"] == nil && m["list"] == nil && m["geo"] == nil && m["call"] == nil && m["replyTo"] == nil && m["fwd"] == nil
+    }
+
+    private var roundBody: some View {
+        let a = (m["attachment"] as? J) ?? [:]
+        return HStack {
+            if mine { Spacer(minLength: 40) }
+            RoundVideoView(url: a.s("url"), duration: a.d("duration"), time: clock(m.s("createdAt")), read: mine)
+            if !mine { Spacer(minLength: 40) }
+        }
     }
 
     private func stickerBody(_ s: J) -> some View {
@@ -687,7 +708,7 @@ struct Bubble: View {
                         .frame(width: 250, height: 220).clipped().clipShape(RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(.plain)
             } else if a.b("round") && (t.hasPrefix("video") || isVideoURL(u)) {
-                RoundVideoView(url: u, duration: a.d("duration"))
+                RoundVideoView(url: u, duration: a.d("duration"), time: clock(m.s("createdAt")), read: mine)
             } else if t.hasPrefix("video") || isVideoURL(u) {
                 Button { open(u) } label: {
                     ZStack {

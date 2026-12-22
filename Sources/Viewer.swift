@@ -37,8 +37,8 @@ struct MediaViewer: View {
             .tabViewStyle(.page(indexDisplayMode: .never)).ignoresSafeArea()
             .offset(y: drag)
             .simultaneousGesture(TapGesture().onEnded { withAnimation { chrome.toggle() } })
-            .gesture(DragGesture(minimumDistance: 20).onChanged { v in if abs(v.translation.height) > abs(v.translation.width) { drag = v.translation.height } }
-                .onEnded { v in if abs(v.translation.height) > 140 { dismiss() } else { withAnimation { drag = 0 } } })
+            .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { v in if abs(v.translation.height) > abs(v.translation.width) * 1.6 { drag = v.translation.height } }
+                .onEnded { v in if abs(v.translation.height) > 140 && abs(v.translation.height) > abs(v.translation.width) * 1.6 { dismiss() } else { withAnimation { drag = 0 } } })
 
             if chrome {
                 VStack {

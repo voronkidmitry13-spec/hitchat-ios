@@ -132,18 +132,28 @@ struct MainShell: View {
     @State private var fullPlayer = false
     @ObservedObject private var call = CallManager.shared
     private var tab: Int { st.tab }
+    @State private var seen: Set<Int> = [0]
+
+    @ViewBuilder private func tabView(_ i: Int) -> some View {
+        switch i {
+        case 0: ChatsView()
+        case 1: FriendsView()
+        case 2: WallView()
+        case 3: CallsView()
+        case 4: SettingsView()
+        default: ProfilePage()
+        }
+    }
 
     var body: some View {
-        Group {
-            switch tab {
-            case 0: ChatsView()
-            case 1: FriendsView()
-            case 2: WallView()
-            case 3: CallsView()
-            case 4: SettingsView()
-            default: ProfilePage()
+        ZStack {
+            ForEach(0..<6, id: \.self) { i in
+                if seen.contains(i) || i == tab {
+                    tabView(i).opacity(i == tab ? 1 : 0).allowsHitTesting(i == tab).zIndex(i == tab ? 1 : 0)
+                }
             }
         }
+        .onChange(of: st.tab) { t in seen.insert(t) }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.barInset, st.depth == 0 ? (player.current != nil ? 148 : 82) : (player.current != nil ? 70 : 0))
         .overlay(alignment: .bottom) {
