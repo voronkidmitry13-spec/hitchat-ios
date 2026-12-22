@@ -8,7 +8,7 @@ import AVFoundation
 final class CircleCamera: NSObject, ObservableObject, AVCaptureFileOutputRecordingDelegate {
     let session = AVCaptureSession()
     @Published var active = false
-    @Published var seconds: Double = 0
+    var seconds: Double = 0
     private let output = AVCaptureMovieFileOutput()
     private let queue = DispatchQueue(label: "hc.circle.camera")
     private var configured = false
@@ -317,5 +317,13 @@ struct VoiceBubble: View {
         }
         .frame(width: 240)
         .onAppear { vp.fallback = duration }
+    }
+}
+
+struct PulseDot: View {
+    @State private var on = false
+    var body: some View {
+        Circle().fill(Color.red).frame(width: 11, height: 11).opacity(on ? 1 : 0.3)
+            .onAppear { withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { on = true } }
     }
 }

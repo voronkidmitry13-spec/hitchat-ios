@@ -34,8 +34,8 @@ final class OneShotLocation: NSObject, CLLocationManagerDelegate {
 @MainActor
 final class Recorder: NSObject, ObservableObject {
     @Published var recording = false
-    @Published var seconds = 0
-    @Published var levels: [Float] = []
+    var seconds = 0          // not @Published: the recording bar redraws itself with a TimelineView, not the whole chat
+    var levels: [Float] = []
     private var rec: AVAudioRecorder?
     private var timer: Timer?
     private var started = Date()
@@ -254,7 +254,7 @@ struct ChatView: View {
     private var messagesView: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: 4) {
+                LazyVStack(spacing: 4) {
                     if all.count > window && find.isEmpty {
                         Button { window += 100 } label: { Text("Показать ранние сообщения").font(.system(size: 14, weight: .semibold)).foregroundColor(Pal.primary).padding(.horizontal, 14).padding(.vertical, 8).glass(Capsule()) }.padding(.vertical, 6)
                     }
@@ -339,44 +339,59 @@ struct ChatView: View {
         }
     }
 
+    private var isRec: Bool { rec.recording || cam.active }
+
+    /// The input row. The text field always stays in the hierarchy, so the keyboard does not drop while recording.
+    private var composerRow: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            Button { togglePanel(.attach) } label: {
+                Image(systemName: "paperclip").font(.system(size: 21, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer)
+                    .frame(width: 52, height: 52).glass(Circle())
+            }.accessibilityIdentifier("attach").opacity(isRec ? 0 : 1).allowsHitTesting(!isRec)
+            HStack(alignment: .bottom, spacing: 6) {
+                Button { togglePanel(.emoji) } label: { Image(systemName: panel == .emoji ? "keyboard" : "face.smiling.inverse").font(.system(size: 24)).foregroundColor(Pal.onSurface).frame(width: 34, height: 52) }
+                    .accessibilityIdentifier("emoji-btn").opacity(isRec ? 0 : 1).allowsHitTesting(!isRec)
+                CEField(text: $text, focused: $focus, placeholder: "Сообщение")
+                    .font(.system(size: 18)).padding(.vertical, 7).opacity(isRec ? 0 : 1).allowsHitTesting(!isRec)
+                ZStack {
+                    if canSend {
+                        Button { submit() } label: { Image(systemName: editing == nil ? "arrow.up.circle.fill" : "checkmark.circle.fill").font(.system(size: 38)).foregroundColor(Pal.primary) }
+                            .disabled(sending).transition(.scale.combined(with: .opacity))
+                    } else {
+                        HoldRecordButton(video: vmode == "video", cancelling: $holdCancel, lockProgress: $lockProg,
+                            onToggle: { vmode = vmode == "video" ? "audio" : "video"; UIImpactFeedbackGenerator(style: .light).impactOccurred(); note = vmode == "video" ? "Кружок: удерживайте кнопку, чтобы записать" : "Голосовое: удерживайте кнопку, чтобы записать" },
+                            onBegin: { beginHold() }, onEnd: { endHold($0) }, onLock: { lockedRec = true })
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }.frame(width: 46, height: 52).animation(.easeOut(duration: 0.15), value: canSend)
+            }
+            .padding(.horizontal, 6)
+            .overlay(alignment: .leading) {
+                if isRec { recIndicator.frame(height: 52).padding(.leading, 10).padding(.trailing, 58).allowsHitTesting(false) }
+            }
+            .glass(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        }.padding(.horizontal, 10).padding(.vertical, 8)
+    }
+
     private var composer: some View {
         VStack(spacing: 0) {
             if let r = reply { banner("Ответ", (r.s("text").isEmpty ? "Вложение" : plainCE(r.s("text"))), "arrowshape.turn.up.left") { reply = nil } }
             if let e = editing { banner("Редактирование", plainCE(e.s("text")), "pencil") { editing = nil; text = "" } }
-            if lockedRec && (rec.recording || cam.active) {
-                HStack(spacing: 12) {
-                    Button { endHold(false) } label: { Image(systemName: "trash").font(.system(size: 20)).foregroundColor(Pal.error).frame(width: 44, height: 44) }
-                    recIndicator
-                    Button { endHold(true) } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 40)).foregroundColor(Pal.primary) }
-                }.padding(.horizontal, 16).padding(.vertical, 8)
-            } else {
-                HStack(alignment: .bottom, spacing: 8) {
-                    if !(rec.recording || cam.active) {
-                        Button { togglePanel(.attach) } label: {
-                            Image(systemName: "paperclip").font(.system(size: 21, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer)
-                                .frame(width: 52, height: 52).glass(Circle())
-                        }.accessibilityIdentifier("attach")
+            ZStack {
+                composerRow
+                    .opacity(lockedRec ? 0 : 1).allowsHitTesting(!lockedRec)
+                if lockedRec && (rec.recording || cam.active) {
+                    HStack(spacing: 10) {
+                        Button { endHold(false) } label: { Image(systemName: "trash").font(.system(size: 20)).foregroundColor(Pal.error).frame(width: 44, height: 44) }
+                        recIndicator
+                        Button { endHold(true) } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 40)).foregroundColor(Pal.primary) }
                     }
-                    HStack(alignment: .bottom, spacing: 8) {
-                        if rec.recording || cam.active {
-                            recIndicator.frame(height: 52)
-                        } else {
-                            Button { togglePanel(.emoji) } label: { Image(systemName: panel == .emoji ? "keyboard" : "face.smiling.inverse").font(.system(size: 24)).foregroundColor(Pal.onSurface) }.padding(.bottom, 14).accessibilityIdentifier("emoji-btn")
-                            CEField(text: $text, focused: $focus, placeholder: "Сообщение")
-                                .font(.system(size: 18)).padding(.vertical, 14)
-                        }
-                        if canSend {
-                            Button { submit() } label: { Image(systemName: editing == nil ? "arrow.up.circle.fill" : "checkmark.circle.fill").font(.system(size: 36)).foregroundColor(Pal.primary) }
-                                .padding(.bottom, 8).disabled(sending)
-                        } else {
-                            HoldRecordButton(video: vmode == "video", cancelling: $holdCancel, lockProgress: $lockProg,
-                                onToggle: { vmode = vmode == "video" ? "audio" : "video"; UIImpactFeedbackGenerator(style: .light).impactOccurred(); note = vmode == "video" ? "Режим: кружок. Удерживайте для записи" : "Режим: голосовое. Удерживайте для записи" },
-                                onBegin: { beginHold() }, onEnd: { endHold($0) }, onLock: { lockedRec = true })
-                        }
-                    }
-                    .padding(.horizontal, 14).glass(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                }.padding(.horizontal, 10).padding(.vertical, 8)
+                    .padding(.horizontal, 12).frame(height: 52).glass(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .transition(.opacity)
+                }
             }
+            .animation(.easeOut(duration: 0.18), value: lockedRec)
             panelView
         }
         .overlay(alignment: .top) {
@@ -449,22 +464,24 @@ struct ChatView: View {
     }
 
     private var recIndicator: some View {
-        HStack(spacing: 10) {
-            Circle().fill(Color.red).frame(width: 11, height: 11).opacity(Int(Date().timeIntervalSince1970 * 2) % 2 == 0 ? 1 : 0.35)
-            let secs = cam.active ? Int(cam.seconds) : rec.seconds
-            Text(String(format: "%d:%02d", secs / 60, secs % 60)).font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundColor(Pal.onSurface)
-            if cam.active { Spacer(minLength: 0) }
-            else {
-                HStack(spacing: 2) {
-                    ForEach(Array(rec.levels.enumerated()), id: \.offset) { _, l in
-                        Capsule().fill(Pal.primary).frame(width: 3, height: 4 + CGFloat(l) * 22)
-                    }
-                }.frame(maxWidth: .infinity, alignment: .trailing).frame(height: 28).clipped()
-            }
-            if !lockedRec {
-                Text(holdCancel ? "Отпустите — отмена" : "‹ Влево — отмена").font(.system(size: 13, weight: .semibold)).foregroundColor(holdCancel ? Pal.error : Pal.onVariant).lineLimit(1)
-            }
-        }.padding(.leading, 6)
+        TimelineView(.periodic(from: .now, by: 0.07)) { _ in
+            HStack(spacing: 10) {
+                PulseDot()
+                let secs = cam.active ? Int(cam.seconds) : rec.seconds
+                Text(String(format: "%d:%02d", secs / 60, secs % 60)).font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundColor(Pal.onSurface)
+                if cam.active { Spacer(minLength: 0) }
+                else {
+                    HStack(spacing: 2) {
+                        ForEach(Array(rec.levels.enumerated()), id: \.offset) { _, l in
+                            Capsule().fill(Pal.primary).frame(width: 3, height: 4 + CGFloat(l) * 22)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .trailing).frame(height: 28).clipped()
+                }
+                if !lockedRec {
+                    Text(holdCancel ? "Отпустите — отмена" : "‹ Влево — отмена").font(.system(size: 13, weight: .semibold)).foregroundColor(holdCancel ? Pal.error : Pal.onVariant).lineLimit(1)
+                }
+            }.padding(.leading, 6)
+        }
     }
 
     private func beginHold() -> Bool {
