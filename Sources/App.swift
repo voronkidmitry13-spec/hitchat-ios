@@ -84,6 +84,7 @@ final class Store: ObservableObject {
             if let v = diff.3 { folders = v }
             if let v = diff.4 { messages = v }
             loggedIn = true; offline = false
+            Task { await Plugins.shared.load() }
         } catch let e as API.Err where e.status == 401 {
             loggedIn = false
         } catch {
@@ -101,6 +102,7 @@ final class Store: ObservableObject {
         _ = try? await API.post("/api/auth/logout")
         stop()
         loggedIn = false
+        Plugins.shared.reset()
         me = [:]; chats = []; messages = [:]; contacts = []
     }
 

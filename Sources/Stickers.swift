@@ -127,6 +127,7 @@ struct StickersPage: View {
     @State private var q = ""
     @State private var found: [J] = []
     @State private var creating = false
+    @State private var tgImport = false
     @State private var openId: String? = nil
     @State private var editId: String? = nil
 
@@ -142,6 +143,10 @@ struct StickersPage: View {
                 }
                 ForEach(Array(found.enumerated()), id: \.offset) { _, p in packRow(p) }
             }
+            Button { tgImport = true } label: {
+                Label("Перенести набор из Telegram", systemImage: "arrow.down.doc.fill").font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer)
+                    .frame(maxWidth: .infinity).frame(height: 52).background(Pal.container).clipShape(Capsule())
+            }.padding(.horizontal, 16)
             Button { creating = true } label: {
                 Label("Создать свой набор", systemImage: "plus").font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer)
                     .frame(maxWidth: .infinity).frame(height: 52).background(Pal.primaryContainer).clipShape(Capsule())
@@ -155,6 +160,7 @@ struct StickersPage: View {
         .task { await load() }
         .onChange(of: q) { v in search(v) }
         .fullScreenCover(isPresented: $creating, onDismiss: { Task { await load() } }) { PackCreatePage() }
+        .fullScreenCover(isPresented: $tgImport, onDismiss: { Task { await load() } }) { TgImportPage() }
         .fullScreenCover(item: Binding(get: { editId.map { StrBox(id: $0) } }, set: { if $0 == nil { editId = nil } }), onDismiss: { Task { await load() } }) { b in PackEditPage(packId: b.id) }
         .fullScreenCover(item: Binding(get: { openId.map { StrBox(id: $0) } }, set: { if $0 == nil { openId = nil } }), onDismiss: { Task { await load() } }) { b in PackSheet(packId: b.id) }
     }

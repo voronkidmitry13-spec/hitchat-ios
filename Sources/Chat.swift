@@ -35,29 +35,61 @@ final class OneShotLocation: NSObject, CLLocationManagerDelegate {
 final class Recorder: NSObject, ObservableObject {
     @Published var recording = false
     @Published var seconds = 0
+    @Published var levels: [Float] = []
     private var rec: AVAudioRecorder?
     private var timer: Timer?
+    private var started = Date()
     private(set) var url: URL?
+    private(set) var peaks: [Int] = []
 
-    func start() {
+    /// Starts at once when the microphone is allowed; otherwise asks and returns false (the user holds the button again).
+    func begin() -> Bool {
         let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
-        s.requestRecordPermission { ok in
-            DispatchQueue.main.async {
-                guard ok else { return }
-                let u = FileManager.default.temporaryDirectory.appendingPathComponent("voice-\(UUID().uuidString).m4a")
-                let set: [String: Any] = [AVFormatIDKey: Int(kAudioFormatMPEG4AAC), AVSampleRateKey: 24000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 48000]
-                guard let r = try? AVAudioRecorder(url: u, settings: set) else { return }
-                r.record(); self.rec = r; self.url = u; self.recording = true; self.seconds = 0
-                self.timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in Task { @MainActor in self.seconds += 1 } }
+        switch s.recordPermission {
+        case .undetermined: s.requestRecordPermission { _ in }; return false
+        case .denied: return false
+        default: break
+        }
+        try? s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+        try? s.setActive(true)
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent("voice-\(UUID().uuidString).m4a")
+        let set: [String: Any] = [AVFormatIDKey: Int(kAudioFormatMPEG4AAC), AVSampleRateKey: 24000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 48000]
+        guard let r = try? AVAudioRecorder(url: u, settings: set) else { return false }
+        r.isMeteringEnabled = true
+        guard r.record() else { return false }
+        rec = r; url = u; recording = true; seconds = 0; levels = []; peaks = []; started = Date()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self = self, let r = self.rec else { return }
+                r.updateMeters()
+                let db = r.averagePower(forChannel: 0)
+                let lv = Swift.max(0, Swift.min(1, (db + 50) / 50))
+                self.levels.append(lv); if self.levels.count > 40 { self.levels.removeFirst() }
+                self.peaks.append(Int(lv * 31))
+                self.seconds = Int(Date().timeIntervalSince(self.started))
             }
+        }
+        return true
+    }
+
+    var elapsed: Double { Date().timeIntervalSince(started) }
+
+    /// 0..31 bars for the message, about 40 of them
+    var waveform: [Int] {
+        guard !peaks.isEmpty else { return [] }
+        let n = Swift.min(48, peaks.count)
+        return (0..<n).map { i in
+            let lo = i * peaks.count / n, hi = Swift.max(lo + 1, (i + 1) * peaks.count / n)
+            return peaks[lo..<hi].max() ?? 0
         }
     }
 
     func stop() -> Data? {
         timer?.invalidate(); rec?.stop(); recording = false
         guard let u = url else { return nil }
-        return try? Data(contentsOf: u)
+        let d = try? Data(contentsOf: u)
+        try? FileManager.default.removeItem(at: u)
+        return d
     }
 
     func cancel() { timer?.invalidate(); rec?.stop(); recording = false; if let u = url { try? FileManager.default.removeItem(at: u) } }
@@ -86,6 +118,11 @@ struct ChatView: View {
     @State private var note = ""
     @State private var locator = OneShotLocation()
     @StateObject private var rec = Recorder()
+    @StateObject private var cam = CircleCamera()
+    @AppStorage("vmode") private var vmode = "audio"
+    @State private var holdCancel = false
+    @State private var lockProg: CGFloat = 0
+    @State private var lockedRec = false
     @State private var focus = false
     @State private var window = 100          // how many latest messages are drawn
     @State private var jumpTick = 0
@@ -133,7 +170,10 @@ struct ChatView: View {
         .fullScreenCover(isPresented: $info) { NavigationStack { ChatInfoView(chat: cur) }.environmentObject(st) }
         .fullScreenCover(item: Binding(get: { forwardMsg.map { Box(j: $0) } }, set: { if $0 == nil { forwardMsg = nil } })) { b in ForwardSheet(msg: b.j, fromChat: cur) }
         .fullScreenCover(item: $mediaStart) { s in MediaViewer(items: s.items, index: s.index) }
-        .fullScreenCover(item: Binding(get: { fileOpen.map { Box(j: $0) } }, set: { if $0 == nil { fileOpen = nil } })) { b in FileViewer(url: b.j.s("url"), name: b.j.s("name")) }
+        .fullScreenCover(item: Binding(get: { fileOpen.map { Box(j: $0) } }, set: { if $0 == nil { fileOpen = nil } })) { b in
+            if b.j.s("name").lowercased().hasSuffix(".hitp") || b.j.s("url").lowercased().hasSuffix(".hitp") { PluginInstallPage(req: .url(b.j.s("url"))) }
+            else { FileViewer(url: b.j.s("url"), name: b.j.s("name")) }
+        }
         .onChange(of: focus) { f in if f { panel = nil } }
         .onChange(of: text) { _ in typingPing() }
         .task { await watch() }
@@ -303,36 +343,46 @@ struct ChatView: View {
         VStack(spacing: 0) {
             if let r = reply { banner("Ответ", (r.s("text").isEmpty ? "Вложение" : plainCE(r.s("text"))), "arrowshape.turn.up.left") { reply = nil } }
             if let e = editing { banner("Редактирование", plainCE(e.s("text")), "pencil") { editing = nil; text = "" } }
-            if rec.recording {
+            if lockedRec && (rec.recording || cam.active) {
                 HStack(spacing: 12) {
-                    Circle().fill(Color.red).frame(width: 12, height: 12)
-                    Text(String(format: "%d:%02d", rec.seconds / 60, rec.seconds % 60)).font(.system(size: 18, weight: .semibold)).foregroundColor(Pal.onSurface)
-                    Text("Запись голосового").foregroundColor(Pal.onVariant)
-                    Spacer()
-                    Button("Отмена") { rec.cancel() }.foregroundColor(Pal.error)
-                    Button { finishVoice() } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 38)).foregroundColor(Pal.primary) }
-                }.padding(.horizontal, 16).padding(.vertical, 10)
+                    Button { endHold(false) } label: { Image(systemName: "trash").font(.system(size: 20)).foregroundColor(Pal.error).frame(width: 44, height: 44) }
+                    recIndicator
+                    Button { endHold(true) } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 40)).foregroundColor(Pal.primary) }
+                }.padding(.horizontal, 16).padding(.vertical, 8)
             } else {
                 HStack(alignment: .bottom, spacing: 8) {
-                    Button { togglePanel(.attach) } label: {
-                        Image(systemName: "paperclip").font(.system(size: 21, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer)
-                            .frame(width: 52, height: 52).glass(Circle())
-                    }.accessibilityIdentifier("attach")
+                    if !(rec.recording || cam.active) {
+                        Button { togglePanel(.attach) } label: {
+                            Image(systemName: "paperclip").font(.system(size: 21, weight: .semibold)).foregroundColor(Pal.onPrimaryContainer)
+                                .frame(width: 52, height: 52).glass(Circle())
+                        }.accessibilityIdentifier("attach")
+                    }
                     HStack(alignment: .bottom, spacing: 8) {
-                        Button { togglePanel(.emoji) } label: { Image(systemName: panel == .emoji ? "keyboard" : "face.smiling.inverse").font(.system(size: 24)).foregroundColor(Pal.onSurface) }.padding(.bottom, 14).accessibilityIdentifier("emoji-btn")
-                        CEField(text: $text, focused: $focus, placeholder: "Сообщение")
-                            .font(.system(size: 18)).padding(.vertical, 14)
+                        if rec.recording || cam.active {
+                            recIndicator.frame(height: 52)
+                        } else {
+                            Button { togglePanel(.emoji) } label: { Image(systemName: panel == .emoji ? "keyboard" : "face.smiling.inverse").font(.system(size: 24)).foregroundColor(Pal.onSurface) }.padding(.bottom, 14).accessibilityIdentifier("emoji-btn")
+                            CEField(text: $text, focused: $focus, placeholder: "Сообщение")
+                                .font(.system(size: 18)).padding(.vertical, 14)
+                        }
                         if canSend {
                             Button { submit() } label: { Image(systemName: editing == nil ? "arrow.up.circle.fill" : "checkmark.circle.fill").font(.system(size: 36)).foregroundColor(Pal.primary) }
                                 .padding(.bottom, 8).disabled(sending)
                         } else {
-                            Button { rec.start() } label: { Image(systemName: "mic.fill").font(.system(size: 22)).foregroundColor(Pal.onSurface) }.padding(.bottom, 15)
+                            HoldRecordButton(video: vmode == "video", cancelling: $holdCancel, lockProgress: $lockProg,
+                                onToggle: { vmode = vmode == "video" ? "audio" : "video"; UIImpactFeedbackGenerator(style: .light).impactOccurred(); note = vmode == "video" ? "Режим: кружок. Удерживайте для записи" : "Режим: голосовое. Удерживайте для записи" },
+                                onBegin: { beginHold() }, onEnd: { endHold($0) }, onLock: { lockedRec = true })
                         }
                     }
                     .padding(.horizontal, 14).glass(RoundedRectangle(cornerRadius: 26, style: .continuous))
                 }.padding(.horizontal, 10).padding(.vertical, 8)
             }
             panelView
+        }
+        .overlay(alignment: .top) {
+            if cam.active {
+                CameraPreview(session: cam.session).frame(width: 230, height: 230).clipShape(Circle()).overlay(Circle().stroke(holdCancel ? Pal.error : Pal.primary, lineWidth: 4)).shadow(radius: 8).offset(y: -250).allowsHitTesting(false)
+            }
         }
     }
 
@@ -357,7 +407,7 @@ struct ChatView: View {
             Task { do { _ = try await API.patch("/api/chats/\(id)/messages/\(e.s("id"))", ["text": t]); await st.refresh() } catch { note = error.localizedDescription } }
             return
         }
-        var body: J = ["text": t]
+        var body: J = ["text": Plugins.shared.transform(t, me: st.me.s("name"))]
         if let r = reply { body["replyTo"] = r.s("id") }
         text = ""; reply = nil
         send(body, restore: t)
@@ -398,10 +448,55 @@ struct ChatView: View {
         }
     }
 
-    private func finishVoice() {
-        guard let d = rec.stop() else { return }
+    private var recIndicator: some View {
+        HStack(spacing: 10) {
+            Circle().fill(Color.red).frame(width: 11, height: 11).opacity(Int(Date().timeIntervalSince1970 * 2) % 2 == 0 ? 1 : 0.35)
+            let secs = cam.active ? Int(cam.seconds) : rec.seconds
+            Text(String(format: "%d:%02d", secs / 60, secs % 60)).font(.system(size: 17, weight: .semibold)).monospacedDigit().foregroundColor(Pal.onSurface)
+            if cam.active { Spacer(minLength: 0) }
+            else {
+                HStack(spacing: 2) {
+                    ForEach(Array(rec.levels.enumerated()), id: \.offset) { _, l in
+                        Capsule().fill(Pal.primary).frame(width: 3, height: 4 + CGFloat(l) * 22)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .trailing).frame(height: 28).clipped()
+            }
+            if !lockedRec {
+                Text(holdCancel ? "Отпустите — отмена" : "‹ Влево — отмена").font(.system(size: 13, weight: .semibold)).foregroundColor(holdCancel ? Pal.error : Pal.onVariant).lineLimit(1)
+            }
+        }.padding(.leading, 6)
+    }
+
+    private func beginHold() -> Bool {
+        let ok = vmode == "video" ? cam.begin { u, sec in finishCircle(u, sec) } : rec.begin()
+        if !ok { note = vmode == "video" ? "Разрешите камеру и микрофон, затем снова удерживайте кнопку" : "Разрешите микрофон, затем снова удерживайте кнопку" }
+        else { note = ""; Task { _ = try? await API.post("/api/chats/\(id)/typing", ["kind": vmode == "video" ? "video" : "voice"]) } }
+        return ok
+    }
+
+    private func endHold(_ sendIt: Bool) {
+        if cam.active { cam.stop(send: sendIt) }
+        else if rec.recording { if sendIt { finishVoice() } else { rec.cancel() } }
+        holdCancel = false; lockProg = 0; lockedRec = false
+    }
+
+    private func finishCircle(_ u: URL?, _ sec: Double) {
+        guard let u = u else { return }
+        defer { try? FileManager.default.removeItem(at: u) }
+        if sec < 1 { note = "Слишком короткое видео"; return }
+        guard let d = try? Data(contentsOf: u) else { return }
         Task {
-            do { var att = try await API.uploadAtt(name: "voice.m4a", data: d); att["voice"] = true; send(["attachment": att]) }
+            do { var att = try await API.uploadAtt(name: "circle.mp4", data: d, extra: ["round": true]); att["round"] = true; att["duration"] = (sec * 10).rounded() / 10; send(["attachment": att]) }
+            catch { note = error.localizedDescription }
+        }
+    }
+
+    private func finishVoice() {
+        let secs = rec.elapsed, wf = rec.waveform
+        guard let d = rec.stop() else { return }
+        if secs < 0.8 { note = "Слишком короткое сообщение"; return }
+        Task {
+            do { var att = try await API.uploadAtt(name: "voice.m4a", data: d, extra: ["voice": true]); att["voice"] = true; att["duration"] = (secs * 10).rounded() / 10; if !wf.isEmpty { att["waveform"] = wf }; send(["attachment": att]) }
             catch { note = error.localizedDescription }
         }
     }
@@ -574,6 +669,8 @@ struct Bubble: View {
                     CImage(url: API.url(u)) { i in i.resizable().scaledToFill() } placeholder: { ZStack { Pal.containerHigh; ProgressView() } }
                         .frame(width: 250, height: 220).clipped().clipShape(RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(.plain)
+            } else if a.b("round") && (t.hasPrefix("video") || isVideoURL(u)) {
+                RoundVideoView(url: u, duration: a.d("duration"))
             } else if t.hasPrefix("video") || isVideoURL(u) {
                 Button { open(u) } label: {
                     ZStack {
@@ -582,7 +679,7 @@ struct Bubble: View {
                     }
                 }.buttonStyle(.plain)
             } else if t.hasPrefix("audio") || u.range(of: "\\.(m4a|mp3|ogg|wav|aac|flac|opus)$", options: [.regularExpression, .caseInsensitive]) != nil {
-                AudioBubble(url: u, title: a.b("voice") ? "Голосовое сообщение" : (a.s("title").isEmpty ? n : a.s("title")), mine: mine)
+                if a.b("voice") { VoiceBubble(url: u, duration: a.d("duration"), mine: mine) } else { AudioBubble(url: u, title: a.b("voice") ? "Голосовое сообщение" : (a.s("title").isEmpty ? n : a.s("title")), mine: mine) }
             } else if API.url(u) != nil {
                 Button { openFile(a) } label: {
                     HStack(spacing: 12) {

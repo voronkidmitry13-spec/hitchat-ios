@@ -75,9 +75,11 @@ enum API {
     }
 
     /// Same, but returns the whole attachment object (what a chat message needs).
-    static func uploadAtt(name: String, data: Data) async throws -> J {
+    static func uploadAtt(name: String, data: Data, extra: J = [:]) async throws -> J {
         if data.count > 25 * 1024 * 1024 { throw Err(msg: "Файл больше 25 МБ") }
-        let j = try await post("/api/uploads", ["name": name, "data": data.base64EncodedString()])
+        var body: J = ["name": name, "data": data.base64EncodedString()]
+        for (k, v) in extra { body[k] = v }
+        let j = try await post("/api/uploads", body)
         guard let a = j.o("attachment"), !a.s("url").isEmpty else { throw Err(msg: "Не удалось загрузить файл") }
         return a
     }

@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-enum SPage: Hashable { case stickers, bots, folders, profile, wallet, coins, mining, music, appearance, about, notifications, privacy, chats, data, devices, accounts }
+enum SPage: Hashable { case stickers, bots, shop, plugins, admin, folders, profile, wallet, coins, mining, music, appearance, about, notifications, privacy, chats, data, devices, accounts }
 
 struct SettingsView: View {
     @EnvironmentObject var st: Store
@@ -29,7 +29,7 @@ struct SettingsView: View {
 
                     SectionLabel("Профиль и кошелёк")
                     SectionCard {
-                        NavRow(icon: "person.2.fill", color: Color(hex: "2F8CF0"), title: "Профиль и приватность", subtitle: "Имя, фото и данные аккаунта") { path.append(.profile) }
+                        NavRow(icon: "person.2.fill", color: Color(hex: "2F8CF0"), title: "Профиль", subtitle: "Имя, фото, оформление и порядок блоков") { path.append(.profile) }
                         NavRow(icon: "diamond.fill", color: Color(hex: "F59A23"), title: "Кошелёк", subtitle: "Баланс ISK, монеты, подарки и история") { path.append(.wallet) }
                         NavRow(icon: "hammer.fill", color: Color(hex: "16A9A1"), title: "Майнинг", subtitle: "Тапайте и добывайте монеты сообщества") { path.append(.mining) }
                         NavRow(icon: "music.note", color: Color(hex: "E5457A"), title: "Музыка", subtitle: "Внешний вид плеера") { path.append(.music) }
@@ -40,6 +40,8 @@ struct SettingsView: View {
                         NavRow(icon: "paintpalette.fill", color: Color(hex: "6D4FE0"), title: "Оформление", subtitle: "Тема и цвет приложения") { path.append(.appearance) }
                         NavRow(icon: "folder.fill", color: Color(hex: "16A9A1"), title: "Папки", subtitle: "Свои вкладки, чаты в папках") { path.append(.folders) }
                         NavRow(icon: "face.smiling.fill", color: Color(hex: "E5457A"), title: "Стикеры и эмодзи", subtitle: "Наборы, свои стикеры, звуки") { path.append(.stickers) }
+                        NavRow(icon: "bag.fill", color: Color(hex: "F59A23"), title: "Магазин", subtitle: "Плагины и баннеры для профиля") { path.append(.shop) }
+                        NavRow(icon: "puzzlepiece.extension.fill", color: Color(hex: "16A9A1"), title: "Плагины", subtitle: "Команды и фильтры текста") { path.append(.plugins) }
                         NavRow(icon: "cpu", color: Color(hex: "7E57C2"), title: "Боты", subtitle: "Bot Studio, API-ключи, мини-приложения") { path.append(.bots) }
                         NavRow(icon: "bubble.left.fill", color: Color(hex: "22B573"), title: "Чаты", subtitle: "Отправка по Enter, размер текста") { path.append(.chats) }
                         NavRow(icon: "bell.fill", color: Color(hex: "F58A2B"), title: "Уведомления", subtitle: "Звук и текст сообщений") { path.append(.notifications) }
@@ -48,9 +50,16 @@ struct SettingsView: View {
 
                     SectionLabel("Приватность и безопасность")
                     SectionCard {
-                        NavRow(icon: "lock.fill", color: Color(hex: "2F8CF0"), title: "Приватность", subtitle: "Кто видит вас и пишет вам") { path.append(.privacy) }
+                        NavRow(icon: "lock.fill", color: Color(hex: "2F8CF0"), title: "Конфиденциальность", subtitle: "Кто видит вас и пишет вам") { path.append(.privacy) }
                         NavRow(icon: "iphone.and.arrow.forward", color: Color(hex: "16A9A1"), title: "Устройства и сеансы", subtitle: "Завершение чужих сеансов") { path.append(.devices) }
                         NavRow(icon: "person.crop.circle.badge.plus", color: Color(hex: "7E57C2"), title: "Аккаунты", subtitle: "Смена и удаление аккаунта") { path.append(.accounts) }
+                    }
+
+                    if st.me.s("role") == "admin" {
+                        SectionLabel("Администрирование")
+                        SectionCard {
+                            NavRow(icon: "shield.lefthalf.filled", color: Color(hex: "D93025"), title: "Админ-панель", subtitle: "Люди, боты, подарки, чаты, функции") { path.append(.admin) }
+                        }
                     }
 
                     SectionLabel("О приложении")
@@ -68,7 +77,10 @@ struct SettingsView: View {
                 case .coins: CoinsPage()
                 case .folders: FoldersPage()
                 case .notifications: SettingsSectionPage(section: "notifications", title: "Уведомления")
-                case .privacy: SettingsSectionPage(section: "privacy", title: "Приватность")
+                case .privacy: PrivacyPage()
+                case .shop: ShopPage()
+                case .plugins: PluginsPage()
+                case .admin: AdminPage()
                 case .chats: SettingsSectionPage(section: "chats", title: "Чаты")
                 case .data: SettingsSectionPage(section: "data", title: "Данные и память")
                 case .devices: DevicesPage()
