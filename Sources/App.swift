@@ -29,6 +29,9 @@ final class Store: ObservableObject {
     @Published var chats: [J] = []
     @Published var contacts: [J] = []
     @Published var messages: [String: [J]] = [:]
+    /// channels found through search and opened without joining (read-only preview)
+    @Published var peeked: [String: J] = [:]
+    @Published var peekMsgs: [String: [J]] = [:]
     @Published var offline = false
     @Published var tab = 0
     @Published var openChatId: String? = nil   // set to open a chat from anywhere (the chats list picks it up)
@@ -91,6 +94,19 @@ final class Store: ObservableObject {
             offline = true
             if loggedIn == nil { loggedIn = false }
         }
+    }
+
+    func peekChannel(_ id: String) async throws -> J {
+        let d = try await API.get("/api/channels/" + id)
+        guard let c = d.o("chat") else { throw API.Err(msg: "Канал не найден") }
+        peeked[id] = c; peekMsgs[id] = d.a("messages")
+        return c
+    }
+
+    func joinChannel(_ id: String) async throws {
+        _ = try await API.post("/api/channels/\(id)/join", [:])
+        await refresh()
+        peeked[id] = nil; peekMsgs[id] = nil
     }
 
     func loadStories() async {

@@ -133,8 +133,10 @@ struct ChatView: View {
     @State private var askStreak = false
 
     private var id: String { chat.s("id") }
-    private var cur: J { st.chats.first { $0.s("id") == id } ?? chat }
-    private var all: [J] { st.messages[id] ?? [] }
+    private var cur: J { st.chats.first { $0.s("id") == id } ?? st.peeked[id] ?? chat }
+    private var isMember: Bool { st.chats.contains { $0.s("id") == id } || st.peeked[id] == nil }
+    private var all: [J] { st.messages[id] ?? st.peekMsgs[id] ?? [] }
+    @State private var joining = false
     private var shown: [J] { let l = find.isEmpty ? all : all.filter { $0.s("text").localizedCaseInsensitiveContains(find) }; return l.count > window ? Array(l.suffix(window)) : l }
     private var meId: String { st.me.s("id") }
     private var streakCount: Int { cur.o("streak")?.i("count") ?? 0 }
@@ -163,7 +165,15 @@ struct ChatView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 if !note.isEmpty { Text(note).font(.footnote).foregroundColor(Pal.error).padding(.bottom, 4) }
-                if isChannelReadOnly {
+                if !isMember {
+                    Button {
+                        joining = true
+                        Task { do { try await st.joinChannel(id) } catch { note = error.localizedDescription }; joining = false }
+                    } label: {
+                        Text(joining ? "Присоединяемся…" : "Присоединиться").font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onPrimary)
+                            .frame(maxWidth: .infinity).frame(height: 54).background(Pal.primary, in: Capsule())
+                    }.disabled(joining).padding(.horizontal, 14).padding(.vertical, 8)
+                } else if isChannelReadOnly {
                     Text("Писать в канал могут только администраторы").font(.footnote).foregroundColor(Pal.onVariant).padding(14).glass(Capsule()).padding(8)
                 } else { composer }
             }.padding(.bottom, barInset)

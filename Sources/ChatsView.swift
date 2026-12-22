@@ -160,7 +160,7 @@ struct ChatsView: View {
     }
 
     @ViewBuilder private var remoteResults: some View {
-        let users = remote.a("users"), msgs = remote.a("messages")
+        let users = remote.a("users"), msgs = remote.a("messages"), chans = remote.a("channels")
         if !users.isEmpty {
             SectionLabel("Люди")
             ForEach(users.map(Box.init)) { u in
@@ -170,6 +170,21 @@ struct ChatsView: View {
                         VStack(alignment: .leading) {
                             MarkedName(u: u.j, size: 17).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
                             if !u.j.s("username").isEmpty { Text("@" + u.j.s("username")).font(.system(size: 14)).foregroundColor(Pal.onVariant) }
+                        }
+                        Spacer()
+                    }.padding(.horizontal, 16).padding(.vertical, 6)
+                }.buttonStyle(.plain)
+            }
+        }
+        if !chans.isEmpty {
+            SectionLabel("Каналы")
+            ForEach(chans.map(Box.init)) { ch in
+                Button { peek(ch.id) } label: {
+                    HStack(spacing: 14) {
+                        AvatarView(url: ch.j.s("avatar"), initials: initialsOf(ch.j.s("title")), color: ch.j.s("color"), size: 48)
+                        VStack(alignment: .leading) {
+                            Text(ch.j.s("title")).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface).lineLimit(1)
+                            if ch.j.i("memberCount") > 0 { Text("\(ch.j.i("memberCount")) подписчиков").font(.system(size: 14)).foregroundColor(Pal.onVariant) }
                         }
                         Spacer()
                     }.padding(.horizontal, 16).padding(.vertical, 6)
@@ -206,6 +221,13 @@ struct ChatsView: View {
         Task {
             await st.refresh()
             if let c = st.chats.first(where: { $0.s("id") == id }) { q = ""; openChat(c) }
+        }
+    }
+
+    private func peek(_ id: String) {
+        Task {
+            if let c = st.chats.first(where: { $0.s("id") == id }) { q = ""; openChat(c); return }
+            if let c = try? await st.peekChannel(id) { q = ""; openChat(c) }
         }
     }
 
