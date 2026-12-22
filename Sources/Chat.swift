@@ -483,6 +483,7 @@ struct ChatView: View {
         if body["text"] == nil { body["text"] = "" }
         if let r = reply, body["replyTo"] == nil { body["replyTo"] = r.s("id"); reply = nil }
         sending = true; note = ""
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
         Task {
             do { _ = try await API.post("/api/chats/\(id)/messages", body); await st.refresh() }
             catch { note = error.localizedDescription; if let r = restore { text = r } }

@@ -87,6 +87,7 @@ struct WallView: View {
     }
 
     private func like(_ kind: String, _ id: String) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         Task {
             guard let d = try? await API.post("/api/wall/\(kind)/\(id)/like") else { return }
             func upd(_ l: [J]) -> [J] { l.map { var x = $0; if x.s("id") == id { x["liked"] = d.b("liked"); x["likes"] = d.i("likes") }; return x } }

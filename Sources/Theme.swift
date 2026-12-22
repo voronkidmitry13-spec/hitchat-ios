@@ -177,6 +177,13 @@ struct BounceStyle: ButtonStyle {
 
 /// The floating bottom bar: the active section grows into a filled capsule with its name, your avatar sits at the end.
 /// It never asks for more width than the screen gives (the label shrinks instead).
+/// Springy press feedback: the button shrinks a little while it is held.
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(configuration.isPressed ? 0.92 : 1).animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
 struct HomeBar: View {
     @Binding var tab: Int
     @EnvironmentObject var st: Store
@@ -196,21 +203,21 @@ struct HomeBar: View {
         HStack(spacing: 2) {
             ForEach(0..<items.count, id: \.self) { i in
                 let on = tab == i
-                Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { tab = i } } label: {
+                Button { if tab != i { UIImpactFeedbackGenerator(style: .light).impactOccurred() }; withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { tab = i } } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: items[i].1).font(.system(size: 19, weight: .semibold))
+                        Image(systemName: items[i].1).font(.system(size: 19, weight: .semibold)).scaleEffect(on ? 1.1 : 1).animation(.spring(response: 0.3, dampingFraction: 0.55), value: on)
                         if on && labels { Text(items[i].0).font(.system(size: 13, weight: .bold)).lineLimit(1).fixedSize() }
                     }
                     .foregroundColor(on ? Pal.onPrimary : Pal.onVariant)
                     .padding(.horizontal, on ? 13 : 0)
                     .frame(minWidth: 40).frame(height: 42)
                     .background(on ? Pal.primary.opacity(0.92) : Color.clear).clipShape(Capsule())
-                    .overlay(alignment: .topTrailing) { if i == 0 && unread && !on { Circle().fill(Pal.error).frame(width: 10, height: 10).offset(x: -2, y: 4) } }
-                }.buttonStyle(.plain).accessibilityIdentifier("tab\(i)")
+                    .overlay(alignment: .topTrailing) { if i == 0 && unread && !on { let n = st.chats.filter { !$0.b("muted") }.reduce(0) { $0 + $1.i("unread") }; Text(n > 99 ? "99+" : "\(n)").font(.system(size: 10, weight: .bold)).foregroundColor(.white).padding(.horizontal, 5).frame(minWidth: 17, minHeight: 17).background(Capsule().fill(Pal.error)).offset(x: 2, y: 2).transition(.scale) } }
+                }.buttonStyle(PressStyle()).accessibilityIdentifier("tab\(i)")
                 if i < items.count - 1 { Spacer(minLength: 0) }
             }
             Spacer(minLength: 0)
-            Button { withAnimation { tab = 5 } } label: {
+            Button { if tab != 5 { UIImpactFeedbackGenerator(style: .light).impactOccurred() }; withAnimation { tab = 5 } } label: {
                 AvatarView(url: st.me.s("avatar"), initials: initialsOf(st.me.s("name")), color: st.me.s("color"), size: 40)
                     .overlay(Circle().stroke(tab == 5 ? Pal.primary : Color.clear, lineWidth: 3))
             }.buttonStyle(.plain).frame(width: 44).accessibilityIdentifier("tab5")

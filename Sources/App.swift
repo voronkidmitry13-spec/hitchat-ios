@@ -172,7 +172,7 @@ struct MainShell: View {
         ZStack {
             ForEach(0..<6, id: \.self) { i in
                 if seen.contains(i) || i == tab {
-                    tabView(i).opacity(i == tab ? 1 : 0).allowsHitTesting(i == tab).zIndex(i == tab ? 1 : 0)
+                    tabView(i).opacity(i == tab ? 1 : 0).scaleEffect(i == tab ? 1 : 0.985).animation(.easeInOut(duration: 0.2), value: tab).allowsHitTesting(i == tab).zIndex(i == tab ? 1 : 0)
                 }
             }
         }
