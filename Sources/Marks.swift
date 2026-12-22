@@ -47,18 +47,49 @@ struct BannerView: View {
     let accent: Color
     var height: CGFloat = 200
 
+    /// Opaque down to a, fully transparent from b, smoothstep in between: no visible band or step.
+    private func fade(_ a: CGFloat, _ b: CGFloat) -> LinearGradient {
+        var st: [Gradient.Stop] = [.init(color: .black, location: 0)]
+        for i in 0...12 {
+            let t = CGFloat(i) / 12, sm = t * t * (3 - 2 * t)
+            st.append(.init(color: Color.black.opacity(Double(1 - sm)), location: a + (b - a) * t))
+        }
+        st.append(.init(color: .clear, location: 1))
+        return LinearGradient(stops: st, startPoint: .top, endPoint: .bottom)
+    }
+
+    /// Invisible at the top, strongest around p, gone again at e.
+    private func band(_ a: CGFloat, _ p: CGFloat, _ e: CGFloat) -> LinearGradient {
+        var st: [Gradient.Stop] = [.init(color: .clear, location: 0)]
+        for i in 0...8 {
+            let t = CGFloat(i) / 8, sm = t * t * (3 - 2 * t)
+            st.append(.init(color: Color.black.opacity(Double(sm)), location: a + (p - a) * t))
+        }
+        for i in 1...10 {
+            let t = CGFloat(i) / 10, sm = t * t * (3 - 2 * t)
+            st.append(.init(color: Color.black.opacity(Double(1 - sm)), location: p + (e - p) * t))
+        }
+        st.append(.init(color: .clear, location: 1))
+        return LinearGradient(stops: st, startPoint: .top, endPoint: .bottom)
+    }
+
     var body: some View {
         GeometryReader { geo in
+            let video = isVideoURL(banner)
             ZStack {
-                LinearGradient(colors: [accent, accent.opacity(0.55), Pal.primary.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                if !banner.isEmpty, let url = API.url(banner) {
-                    media(url, w: geo.size.width)
-                    media(url, w: geo.size.width).blur(radius: 18).mask(LinearGradient(stops: [.init(color: .clear, location: 0.22), .init(color: .black, location: 0.55), .init(color: .clear, location: 0.97)], startPoint: .top, endPoint: .bottom))
+                ZStack {
+                    LinearGradient(colors: [accent, accent.opacity(0.55), Pal.primary.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    if !banner.isEmpty, let url = API.url(banner) { media(url, w: geo.size.width) }
+                    LinearGradient(stops: [.init(color: .black.opacity(0.28), location: 0), .init(color: .clear, location: 0.38), .init(color: .black.opacity(0.1), location: 1)], startPoint: .top, endPoint: .bottom)
                 }
-                LinearGradient(stops: [.init(color: .black.opacity(0.28), location: 0), .init(color: .clear, location: 0.38)], startPoint: .top, endPoint: .bottom)
-            }
-            .frame(width: geo.size.width, height: height).clipped()
-            .overlay(LinearGradient(stops: [.init(color: .clear, location: 0.34), .init(color: Pal.pageBg.opacity(0.35), location: 0.62), .init(color: Pal.pageBg, location: 0.98)], startPoint: .top, endPoint: .bottom))
+                .frame(width: geo.size.width, height: height).clipped()
+                .mask(fade(0.34, 0.96))
+                if !banner.isEmpty, !video, let url = API.url(banner) {
+                    media(url, w: geo.size.width).blur(radius: 18)
+                        .frame(width: geo.size.width, height: height).clipped()
+                        .mask(band(0.22, 0.55, 0.97))
+                }
+            }.frame(width: geo.size.width, height: height)
         }.frame(height: height)
     }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-enum SPage: Hashable { case folders, profile, wallet, coins, mining, music, appearance, about, notifications, privacy, chats, data, devices, accounts }
+enum SPage: Hashable { case stickers, bots, folders, profile, wallet, coins, mining, music, appearance, about, notifications, privacy, chats, data, devices, accounts }
 
 struct SettingsView: View {
     @EnvironmentObject var st: Store
@@ -39,6 +39,8 @@ struct SettingsView: View {
                     SectionCard {
                         NavRow(icon: "paintpalette.fill", color: Color(hex: "6D4FE0"), title: "Оформление", subtitle: "Тема и цвет приложения") { path.append(.appearance) }
                         NavRow(icon: "folder.fill", color: Color(hex: "16A9A1"), title: "Папки", subtitle: "Свои вкладки, чаты в папках") { path.append(.folders) }
+                        NavRow(icon: "face.smiling.fill", color: Color(hex: "E5457A"), title: "Стикеры и эмодзи", subtitle: "Наборы, свои стикеры, звуки") { path.append(.stickers) }
+                        NavRow(icon: "cpu", color: Color(hex: "7E57C2"), title: "Боты", subtitle: "Bot Studio, API-ключи, мини-приложения") { path.append(.bots) }
                         NavRow(icon: "bubble.left.fill", color: Color(hex: "22B573"), title: "Чаты", subtitle: "Отправка по Enter, размер текста") { path.append(.chats) }
                         NavRow(icon: "bell.fill", color: Color(hex: "F58A2B"), title: "Уведомления", subtitle: "Звук и текст сообщений") { path.append(.notifications) }
                         NavRow(icon: "externaldrive.fill", color: Color(hex: "5C6BC0"), title: "Данные и память", subtitle: "Автозагрузка медиа, экономия трафика") { path.append(.data) }
@@ -71,6 +73,8 @@ struct SettingsView: View {
                 case .data: SettingsSectionPage(section: "data", title: "Данные и память")
                 case .devices: DevicesPage()
                 case .accounts: AccountsPage()
+                case .stickers: StickersPage()
+                case .bots: BotsPage()
                 case .mining: MiningPage()
                 case .music: MusicSettingsPage()
                 case .appearance: AppearancePage()
@@ -108,6 +112,7 @@ struct ProfileSettings: View {
     @State private var note = ""
     @State private var avatarPick: PhotosPickerItem? = nil
     @State private var bannerPick: PhotosPickerItem? = nil
+    @State private var order = profileLayoutOrder([])
     private let colors = ["#6D4FE0", "#C2185B", "#E64A19", "#F9A825", "#2E7D32", "#00838F", "#1565C0", "#6A1B9A"]
     var body: some View {
         SubPage(title: "Профиль") {
@@ -135,6 +140,17 @@ struct ProfileSettings: View {
                     }
                 }.padding(16)
             }
+            SectionLabel("Порядок блоков профиля")
+            SectionCard {
+                ForEach(Array(order.enumerated()), id: \.element) { i, k in
+                    HStack(spacing: 10) {
+                        Text(["music": "Трек", "channel": "Канал", "username": "Юзернеймы", "about": "Описание"][k] ?? k).font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onSurface)
+                        Spacer()
+                        Button { moveBlock(i, -1) } label: { Image(systemName: "chevron.up").font(.system(size: 16, weight: .bold)).frame(width: 40, height: 36) }.disabled(i == 0)
+                        Button { moveBlock(i, 1) } label: { Image(systemName: "chevron.down").font(.system(size: 16, weight: .bold)).frame(width: 40, height: 36) }.disabled(i == order.count - 1)
+                    }.padding(.horizontal, 16).padding(.vertical, 6)
+                }
+            }
             Button { saveAll() } label: {
                 Text(busy ? "Сохраняем…" : "Сохранить").font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 52)
                     .background(Pal.primary).foregroundColor(Pal.onPrimary).clipShape(Capsule())
@@ -145,13 +161,20 @@ struct ProfileSettings: View {
                 HStack { Text("Почта").foregroundColor(Pal.onVariant); Spacer(); Text(st.me.s("email")).foregroundColor(Pal.onSurface) }.font(.system(size: 17)).padding(18)
             }
         }
-        .onAppear { name = st.me.s("name"); about = st.me.s("about"); username = st.me.s("username") }
+        .onAppear { name = st.me.s("name"); about = st.me.s("about"); username = st.me.s("username"); order = profileLayoutOrder(st.me["layout"] as? [String] ?? []) }
         .onChange(of: avatarPick) { it in upload(it, "avatar") }
         .onChange(of: bannerPick) { it in upload(it, "banner") }
     }
 
     private func save(_ body: J) {
         Task { do { _ = try await API.patch("/api/profile", body); await st.refresh(); note = "Сохранено" } catch { note = error.localizedDescription } }
+    }
+
+    private func moveBlock(_ i: Int, _ d: Int) {
+        let j = i + d
+        guard order.indices.contains(i), order.indices.contains(j) else { return }
+        order.swapAt(i, j)
+        save(["layout": order])
     }
 
     private func saveAll() {

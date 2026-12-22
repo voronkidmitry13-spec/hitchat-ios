@@ -41,15 +41,13 @@ struct ProfileScreen: View {
                     Text(own ? "в сети" : (u.b("online") ? "в сети" : (u.s("lastSeen").isEmpty ? "был(а) недавно" : "был(а) " + ago(u.s("lastSeen"))))).font(.system(size: 15)).foregroundColor(own || u.b("online") ? Color(hex: "2FB36B") : Pal.onVariant)
                 }
                 if !own { tiles.padding(.top, 18) }
-                musicCard.padding(.top, 12)
-                channelCard.padding(.top, 12)
-                infoCard.padding(.top, 12)
+                blocks
                 tabBar.padding(.top, 14)
                 tabContent.padding(.top, 8)
                 Spacer().frame(height: barInset + 30)
             }
         }
-        .background(PageBackground())
+        .background(profileBackground)
         .toolbar(.hidden, for: .navigationBar)
         .fullScreenCover(item: $sheet) { s in sheetView(s) }
         .fullScreenCover(item: $storyStart) { v in StoryViewer(groups: myGroups, startGroup: v.group) }
@@ -86,20 +84,27 @@ struct ProfileScreen: View {
         }
     }
 
-    private var worn: [J] { Array(gifts.filter { $0.b("pinned") }.prefix(4)) }
+    private var worn: [J] { Array(gifts.filter { $0.b("pinned") }.prefix(6)) }
+    /// Worn gifts hang around the avatar like in Telegram: along an arc over the avatar, each one gently floating.
     private var wornGifts: some View {
-        let spots: [(CGFloat, CGFloat)] = [(96, -6), (-96, -6), (84, -62), (-84, -62)]
-        return ZStack {
-            ForEach(Array(worn.enumerated()), id: \.offset) { i, g in
-                let m = g.o("model") ?? [:]
-                Button { giftOpen = g } label: {
-                    Group {
-                        if let url = API.url(m.s("img")), !m.s("img").isEmpty { CImage(url: url) { x in x.resizable().scaledToFit() } placeholder: { Color.clear }.frame(width: 32, height: 32) }
-                        else { Text(m.s("emoji")).font(.system(size: 26)) }
-                    }.frame(width: 48, height: 48).background(Pal.pageBg, in: Circle()).shadow(color: .black.opacity(0.18), radius: 4, y: 2)
-                }.buttonStyle(.plain).offset(x: spots[i].0, y: spots[i].1)
-            }
-        }.frame(height: 130, alignment: .bottom)
+        TimelineView(.periodic(from: .now, by: 1.0 / 24)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            ZStack {
+                ForEach(Array(worn.enumerated()), id: \.offset) { i, g in
+                    let n = Double(worn.count)
+                    let base = n <= 1 ? 1.5 * Double.pi : Double.pi + Double.pi * Double(i) / (n - 1)
+                    let a = base + 0.07 * sin(t * 0.8 + Double(i))
+                    let bob = 3.5 * sin(t * 1.3 + Double(i) * 1.7)
+                    let m = g.o("model") ?? [:]
+                    Button { giftOpen = g } label: {
+                        Group {
+                            if let url = API.url(m.s("img")), !m.s("img").isEmpty { CImage(url: url) { x in x.resizable().scaledToFit() } placeholder: { Color.clear } }
+                            else { Text(m.s("emoji")).font(.system(size: 32)) }
+                        }.frame(width: 42, height: 42).shadow(color: .black.opacity(0.28), radius: 5, y: 2)
+                    }.buttonStyle(.plain).offset(x: CGFloat(cos(a) * 112), y: CGFloat(sin(a) * 82 + bob))
+                }
+            }.frame(width: 320, height: 190)
+        }.frame(width: 320, height: 190).offset(y: 36)
     }
 
     private func glassButton(_ icon: String, _ action: @escaping () -> Void) -> some View {
@@ -172,7 +177,7 @@ struct ProfileScreen: View {
                 if !u.s("username").isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("@" + u.s("username")).font(.system(size: 17, weight: .heavy)).foregroundColor(Pal.onSurface)
-                        let extra = u.a("usernames").map { $0.s("") }.filter { !$0.isEmpty }
+                        let extra = extraNames
                         Text(extra.isEmpty ? "Основной username" : "Также " + extra.map { "@" + $0 }.joined(separator: ", ")).font(.system(size: 13)).foregroundColor(Pal.onVariant)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
                 }
@@ -184,6 +189,52 @@ struct ProfileScreen: View {
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
                 }
             }.card(RoundedRectangle(cornerRadius: 25, style: .continuous)).padding(.horizontal, 17)
+        }
+    }
+
+    // MARK: blocks in the order the owner chose
+    private var extraNames: [String] { ((u["usernames"] as? [String]) ?? []).filter { !$0.isEmpty && $0 != u.s("username") } }
+
+    private var profileBackground: some View {
+        ZStack(alignment: .top) {
+            PageBackground()
+            LinearGradient(colors: [accent.opacity(0.32), accent.opacity(0.14), accent.opacity(0.05)], startPoint: .top, endPoint: .bottom)
+        }.ignoresSafeArea()
+    }
+
+    @ViewBuilder private var blocks: some View {
+        let l = (u["layout"] as? [String]) ?? []
+        if l.isEmpty {
+            musicCard.padding(.top, 12)
+            channelCard.padding(.top, 12)
+            infoCard.padding(.top, 12)
+        } else {
+            ForEach(profileLayoutOrder(l), id: \.self) { k in
+                switch k {
+                case "music": musicCard.padding(.top, 12)
+                case "channel": channelCard.padding(.top, 12)
+                case "username": usernameCard.padding(.top, 12)
+                default: aboutCard.padding(.top, 12)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var usernameCard: some View {
+        if !u.s("username").isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("@" + u.s("username")).font(.system(size: 17, weight: .heavy)).foregroundColor(Pal.onSurface)
+                Text(extraNames.isEmpty ? "Основной username" : "Также " + extraNames.map { "@" + $0 }.joined(separator: ", ")).font(.system(size: 13)).foregroundColor(Pal.onVariant)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(16).card(RoundedRectangle(cornerRadius: 25, style: .continuous)).padding(.horizontal, 17)
+        }
+    }
+
+    @ViewBuilder private var aboutCard: some View {
+        if !u.s("about").isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(plainCE(u.s("about"))).font(.system(size: 16)).foregroundColor(Pal.onSurface)
+                Text("О себе").font(.system(size: 13)).foregroundColor(Pal.onVariant)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(16).card(RoundedRectangle(cornerRadius: 25, style: .continuous)).padding(.horizontal, 17)
         }
     }
 
@@ -369,4 +420,13 @@ struct GiftDetail: View {
     private func row(_ k: String, _ v: String, _ pct: Int) -> some View {
         HStack { Text(k).foregroundColor(Pal.onVariant); Spacer(); Text(v.isEmpty ? "—" : v).foregroundColor(Pal.onSurface).fontWeight(.semibold); if pct > 0 { Text("\(pct)%").font(.system(size: 12)).foregroundColor(Pal.onVariant) } }.padding(.vertical, 12)
     }
+}
+
+/// The four movable blocks of a profile in the owner's order (anything missing goes to the end).
+func profileLayoutOrder(_ l: [String]) -> [String] {
+    let all = ["music", "channel", "username", "about"]
+    var out: [String] = []
+    for k in l where all.contains(k) && !out.contains(k) { out.append(k) }
+    for k in all where !out.contains(k) { out.append(k) }
+    return out
 }

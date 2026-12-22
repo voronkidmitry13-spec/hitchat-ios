@@ -261,14 +261,20 @@ struct FriendsView: View {
 
     private var list: [J] { q.count >= 2 ? found : (contacts.isEmpty ? st.contacts : contacts) }
 
-    var body: some View {
+    private var friendsHeader: some View {
         VStack(spacing: 0) {
             TabTitle(title: "Друзья") { EmptyView() }
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").foregroundColor(Pal.onSurface)
                 TextField("Найти людей", text: $q).onChange(of: q) { v in find(v) }
             }.padding(.horizontal, 18).frame(height: 50).glass(Capsule()).padding(.horizontal, 16).padding(.bottom, 8)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
             if list.isEmpty {
+                friendsHeader
                 Spacer()
                 Text(q.count >= 2 ? "Никого не нашли" : "Пока никого").font(.system(size: 20, weight: .semibold)).foregroundColor(Pal.onSurface)
                 Text("Найдите людей по имени или @юзернейму").foregroundColor(Pal.onVariant).padding(.top, 4)
@@ -290,6 +296,7 @@ struct FriendsView: View {
                         }
                     }.padding(.bottom, barInset)
                 }
+                .safeAreaInset(edge: .top, spacing: 0) { friendsHeader }
             }
         }
         .background(PageBackground())

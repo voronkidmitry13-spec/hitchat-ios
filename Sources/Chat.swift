@@ -478,6 +478,7 @@ struct Bubble: View {
     var open: (String) -> Void = { _ in }
     var openFile: (J) -> Void = { _ in }
     var onButton: (String, String) -> Void = { _, _ in }
+    @State private var packOpen: String? = nil
 
     private var fg: Color { mine ? Pal.onPrimary : Pal.onSurface }
     private var sub: Color { mine ? Pal.onPrimary.opacity(0.75) : Pal.onVariant }
@@ -492,13 +493,22 @@ struct Bubble: View {
         HStack {
             if mine { Spacer(minLength: 56) }
             VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
-                if !s.s("url").isEmpty && s.s("url") != "null", let u = API.url(s.s("url")) {
-                    AnimatedImage(url: u).frame(width: 160, height: 160)
-                } else { Text(s.s("e").isEmpty ? s.s("emoji") : s.s("e")).font(.system(size: 96)) }
+                Button { if !s.s("pack").isEmpty { packOpen = s.s("pack") } } label: {
+                    Group {
+                        if !s.s("url").isEmpty && s.s("url") != "null", let u = API.url(s.s("url")) {
+                            AnimatedImage(url: u).frame(width: 160, height: 160)
+                        } else { Text(s.s("e").isEmpty ? s.s("emoji") : s.s("e")).font(.system(size: 96)) }
+                    }
+                }.buttonStyle(.plain)
                 Text(clock(m.s("createdAt"))).font(.system(size: 11)).foregroundColor(Pal.onVariant).padding(.horizontal, 8).padding(.vertical, 2).glass(Capsule())
             }
             if !mine { Spacer(minLength: 56) }
         }
+        .onAppear {
+            let snd = s.s("sound")
+            if !snd.isEmpty, snd != "null", isoAge(m.s("createdAt")) < 8, StickerSound.shared.markPlayed(m.s("id")) { StickerSound.shared.play(snd) }
+        }
+        .fullScreenCover(item: Binding(get: { packOpen.map { StrBox(id: $0) } }, set: { if $0 == nil { packOpen = nil } })) { b in PackSheet(packId: b.id) }
     }
 
     private var bigEmojiBody: some View {

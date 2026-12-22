@@ -608,6 +608,8 @@ struct CatalogGiftPage: View {
     let c: J
     @State private var busy = false
     @State private var note = ""
+    @State private var wheelOn = false
+    @State private var wheelWin: Int? = nil
 
     private var models: [[Any]] { (c["models"] as? [[Any]]) ?? [] }
     private func weight(_ m: [Any]) -> Double { m.count > 2 ? ((m[2] as? NSNumber)?.doubleValue ?? 0) : 0 }
@@ -622,15 +624,21 @@ struct CatalogGiftPage: View {
             Text(c.s("name")).font(.system(size: 22, weight: .bold)).foregroundColor(Pal.onSurface)
             Text("Цена \(money(c.d("price"))) ISK · осталось \(c.i("supply") - c.i("minted")) из \(c.i("supply"))").foregroundColor(Pal.onVariant).multilineTextAlignment(.center)
             Text("Купите случайный вид по шансам за цену самого дешёвого или выберите нужный: редкие дороже.").font(.system(size: 13)).foregroundColor(Pal.onVariant).multilineTextAlignment(.center).padding(.horizontal, 24)
-            Button { buy(nil) } label: {
-                Text(busy ? "…" : "Купить случайный").font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onPrimary).frame(maxWidth: .infinity).frame(height: 50)
+            Button { spin() } label: {
+                Text(busy ? "…" : "Колесо · \(money(c.d("price")))").font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onPrimary).frame(maxWidth: .infinity).frame(height: 50)
                     .background(Pal.primary).clipShape(Capsule())
-            }.disabled(busy).padding(.horizontal, 20)
+            }.disabled(busy || c.i("supply") - c.i("minted") <= 0).padding(.horizontal, 20)
             if !note.isEmpty { Text(note).font(.system(size: 14, weight: .semibold)).foregroundColor(Pal.error) }
             if !models.isEmpty {
                 FSection(title: "Возможные модели") {
                     ForEach(models.indices, id: \.self) { i in modelRow(i, total) }
                 }
+            }
+        }
+        .fullScreenCover(isPresented: $wheelOn) {
+            GiftWheel(cells: models.map { (name: text($0, 0), emoji: text($0, 1), img: text($0, 3)) }, winner: wheelWin) {
+                wheelOn = false
+                Task { await st.refresh(); dismiss() }
             }
         }
     }
@@ -650,6 +658,20 @@ struct CatalogGiftPage: View {
                 Text("Купить").font(.system(size: 13, weight: .semibold)).foregroundColor(Pal.primary).padding(.horizontal, 12).frame(height: 32).overlay(Capsule().stroke(Pal.primary.opacity(0.5), lineWidth: 1.2))
             }.buttonStyle(.plain).disabled(busy)
         }.padding(.horizontal, 16).padding(.vertical, 7)
+    }
+
+    /// The wheel gives a random variant for the price of the cheapest one.
+    private func spin() {
+        wheelWin = nil; wheelOn = true; busy = true; note = ""
+        Task {
+            do {
+                let r = try await API.post("/api/market/gifts/\(c.s("id"))/buy", [:])
+                let g = r.o("gift") ?? [:]
+                let nm = (g.o("model") ?? [:]).s("name")
+                wheelWin = Swift.max(0, models.firstIndex { text($0, 0) == nm } ?? 0)
+            } catch { wheelOn = false; note = error.localizedDescription }
+            busy = false
+        }
     }
 
     private func buy(_ model: Int?) {

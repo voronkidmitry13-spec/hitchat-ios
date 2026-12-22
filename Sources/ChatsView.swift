@@ -27,22 +27,8 @@ struct ChatsView: View {
         NavigationStack {
             ZStack(alignment: .bottomTrailing) {
                 VStack(spacing: 0) {
-                    HStack(spacing: 12) {
-                        LogoView(size: 46)
-                        if st.offline {
-                            ProgressView().padding(.trailing, 2)
-                            Text("Соединение…").font(.system(size: 26, weight: .bold)).foregroundColor(Pal.onSurface)
-                        } else {
-                            Text("hitchat").font(.system(size: 30, weight: .bold)).foregroundColor(Pal.onSurface)
-                        }
-                        Spacer()
-                        Button { folder = folder == -1 ? 0 : -1 } label: {
-                            Image(systemName: "archivebox").font(.system(size: 18, weight: .semibold)).foregroundColor(folder == -1 ? Pal.onPrimary : Pal.onSurface)
-                                .frame(width: 42, height: 42).background(folder == -1 ? Pal.primary : Color.clear, in: Circle()).glass(Circle())
-                        }.buttonStyle(.plain)
-                    }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
-
                     if st.chats.isEmpty && !Store.demo {
+                        chatsHeader
                         Spacer(); ProgressView(); Spacer()
                     } else {
                         GeometryReader { geo in
@@ -66,6 +52,7 @@ struct ChatsView: View {
                                     }
                                     .frame(minHeight: geo.size.height + 170, alignment: .top)
                                 }
+                                .safeAreaInset(edge: .top, spacing: 0) { chatsHeader }
                                 .refreshable { await st.refresh(); await st.loadStories() }
                                 .onAppear { hideTop(proxy) }
                                 .onChange(of: st.chats.count) { _ in if !didHide { hideTop(proxy) } }
@@ -98,6 +85,23 @@ struct ChatsView: View {
         }
     }
 
+    private var chatsHeader: some View {
+                    HStack(spacing: 12) {
+                        LogoView(size: 46)
+                        if st.offline {
+                            ProgressView().padding(.trailing, 2)
+                            Text("Соединение…").font(.system(size: 26, weight: .bold)).foregroundColor(Pal.onSurface)
+                        } else {
+                            Text("hitchat").font(.system(size: 30, weight: .bold)).foregroundColor(Pal.onSurface)
+                        }
+                        Spacer()
+                        Button { folder = folder == -1 ? 0 : -1 } label: {
+                            Image(systemName: "archivebox").font(.system(size: 18, weight: .semibold)).foregroundColor(folder == -1 ? Pal.onPrimary : Pal.onSurface)
+                                .frame(width: 42, height: 42).background(folder == -1 ? Pal.primary : Color.clear, in: Circle()).glass(Circle())
+                        }.buttonStyle(.plain)
+                    }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+    }
+
     private var searchField: some View {
         HStack(spacing: 12) {
             Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .medium)).foregroundColor(Pal.onSurface)
@@ -108,11 +112,7 @@ struct ChatsView: View {
         .padding(.horizontal, 16).padding(.bottom, 8)
     }
 
-    private func hideTop(_ proxy: ScrollViewProxy) {
-        guard !st.chats.isEmpty else { return }
-        didHide = true
-        DispatchQueue.main.async { proxy.scrollTo("chatsTop", anchor: .top) }
-    }
+    private func hideTop(_ proxy: ScrollViewProxy) { didHide = true }
 
     @ViewBuilder private var folderBar: some View {
         if !customFolders.isEmpty && folder != -1 {
@@ -341,10 +341,11 @@ struct CallsView: View {
     @Environment(\.barInset) private var barInset
     @State private var calls: [J] = []
     @State private var loaded = false
+    private var callsHeader: some View { TabTitle(title: "Звонки") { EmptyView() } }
     var body: some View {
         VStack(spacing: 0) {
-            TabTitle(title: "Звонки") { EmptyView() }
             if loaded && calls.isEmpty {
+                callsHeader
                 Spacer()
                 Text("Звонков пока нет").font(.system(size: 20, weight: .semibold)).foregroundColor(Pal.onSurface)
                 Text("История звонков появится здесь").foregroundColor(Pal.onVariant).padding(.top, 4)
@@ -366,6 +367,7 @@ struct CallsView: View {
                         }
                     }
                 }
+                .safeAreaInset(edge: .top, spacing: 0) { callsHeader }
             }
         }
         .background(PageBackground())
