@@ -47,6 +47,7 @@ struct ProfileScreen: View {
                 Spacer().frame(height: barInset + 30)
             }
         }
+        .ignoresSafeArea(edges: .top)
         .background(profileBackground)
         .toolbar(.hidden, for: .navigationBar)
         .fullScreenCover(item: $sheet) { s in sheetView(s) }
@@ -77,12 +78,14 @@ struct ProfileScreen: View {
         .overlay(alignment: .bottom) { wornGifts }
         .frame(height: 250)
         .overlay(alignment: .topLeading) {
-            if !asTab { glassButton("arrow.left") { dismiss() }.padding(10) }
+            if !asTab { glassButton("arrow.left") { dismiss() }.padding(10).padding(.top, topInset) }
         }
         .overlay(alignment: .topTrailing) {
-            if own { glassButton("pencil") { sheet = .edit }.padding(10) }
+            if own { glassButton("pencil") { sheet = .edit }.padding(10).padding(.top, topInset) }
         }
     }
+
+    private var topInset: CGFloat { (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.top) ?? 47 }
 
     private var worn: [J] { Array(gifts.filter { $0.b("pinned") }.prefix(6)) }
     /// Worn gifts hang around the avatar like in Telegram: along an arc over the avatar, each one gently floating.

@@ -85,9 +85,9 @@ struct BannerView: View {
                 .frame(width: geo.size.width, height: height).clipped()
                 .mask(fade(0.34, 0.96))
                 if !banner.isEmpty, !video, let url = API.url(banner) {
-                    media(url, w: geo.size.width).blur(radius: 18)
+                    media(url, w: geo.size.width).scaleEffect(1.12).blur(radius: 14)
                         .frame(width: geo.size.width, height: height).clipped()
-                        .mask(band(0.22, 0.55, 0.97))
+                        .mask(band(0.3, 0.62, 1.0))
                 }
             }.frame(width: geo.size.width, height: height)
         }.frame(height: height)
