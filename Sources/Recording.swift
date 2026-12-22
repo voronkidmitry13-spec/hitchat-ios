@@ -224,10 +224,12 @@ struct RoundVideoView: View {
     var duration: Double = 0
     var time = ""
     var read = false
+    var mine = false
     @StateObject private var box = RoundBox()
+    private var side: CGFloat { box.sound ? 280 : 230 }
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            RoundPlayerLayer(player: box.player).frame(width: 230, height: 230).clipShape(Circle())
+            RoundPlayerLayer(player: box.player).frame(width: side, height: side).clipShape(Circle())
                 .overlay(Circle().trim(from: 0, to: box.sound ? box.progress : 0).stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)).padding(2))
                 .overlay { if box.sound && box.paused { Image(systemName: "play.fill").font(.system(size: 40)).foregroundColor(.white.opacity(0.9)).shadow(radius: 6) } }
             if !box.sound {
@@ -241,12 +243,11 @@ struct RoundVideoView: View {
                 .foregroundColor(.white).padding(.horizontal, 8).padding(.vertical, 4).background(Color.black.opacity(0.45)).clipShape(Capsule()).padding(.trailing, 14).padding(.bottom, 12)
             }
         }
-        .frame(width: 230, height: 230)
+        .frame(width: side, height: side)
         .contentShape(Circle())
-        .simultaneousGesture(DragGesture(minimumDistance: 6).onChanged { v in box.scrub(v.location, side: 230) })
-        .scaleEffect(box.sound ? 1.14 : 1)
-        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: box.sound)
-        .zIndex(box.sound ? 1 : 0)
+        .simultaneousGesture(DragGesture(minimumDistance: 6).onChanged { v in box.scrub(v.location, side: side) })
+        .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: box.sound)
         .contentShape(Circle())
         .onTapGesture { box.tap() }
         .onAppear { box.load(url); box.resume() }

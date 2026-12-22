@@ -655,7 +655,7 @@ struct Bubble: View {
         let a = (m["attachment"] as? J) ?? [:]
         return HStack {
             if mine { Spacer(minLength: 40) }
-            RoundVideoView(url: a.s("url"), duration: a.d("duration"), time: clock(m.s("createdAt")), read: mine)
+            RoundVideoView(url: a.s("url"), duration: a.d("duration"), time: clock(m.s("createdAt")), read: mine, mine: mine)
             if !mine { Spacer(minLength: 40) }
         }
     }
