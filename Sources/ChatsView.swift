@@ -90,7 +90,7 @@ struct ChatsView: View {
         let others = groupStories(st.stories, me: me).filter { $0.id != me }
         let pool = Array((others.filter { !$0.allViewed } + others.filter { $0.allViewed }).prefix(3))
         return HStack(spacing: 10) {
-            LogoView(size: 34).frame(width: 66, height: 54).glass(Capsule())
+            LogoView(size: 50).padding(.leading, 2)
             Spacer(minLength: 4)
             if st.offline {
                 ProgressView().padding(.horizontal, 6)
@@ -107,7 +107,10 @@ struct ChatsView: View {
                 }.buttonStyle(.plain)
             }
             Button { newStory = true } label: {
-                Image(systemName: "plus.circle.dashed").font(.system(size: 24, weight: .regular)).foregroundColor(Pal.onSurface).frame(width: 54, height: 54).glass(Circle())
+                ZStack {
+                    Circle().strokeBorder(Pal.onSurface, style: StrokeStyle(lineWidth: 2, dash: [4.5, 4])).frame(width: 30, height: 30)
+                    Image(systemName: "plus").font(.system(size: 15, weight: .bold)).foregroundColor(Pal.onSurface)
+                }.frame(width: 54, height: 54).background(Pal.surface, in: Circle()).shadow(color: .black.opacity(0.10), radius: 8, y: 2)
             }.buttonStyle(.plain)
             Menu {
                 Button { sheet = .priv } label: { Label("Новый чат", systemImage: "square.and.pencil") }
