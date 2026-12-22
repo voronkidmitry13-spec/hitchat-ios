@@ -205,7 +205,7 @@ struct CoverThumb: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Pal.primary.opacity(0.28))
-            if !url.isEmpty, let u = API.url(url) { AsyncImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color.clear } }
+            if !url.isEmpty, let u = API.url(url) { CImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color.clear } }
             else { Image(systemName: "music.note").foregroundColor(Pal.primary).font(.system(size: size * 0.4)) }
         }.frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
@@ -266,14 +266,14 @@ struct FullPlayerView: View {
         case "blur":
             ZStack {
                 Pal.surface
-                if let u = API.url(cover), !cover.isEmpty { AsyncImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }.blur(radius: 60).scaleEffect(1.4) }
+                if let u = API.url(cover), !cover.isEmpty { CImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }.blur(radius: 60).scaleEffect(1.4) }
                 else { LinearGradient(colors: [Color(hue: hue, saturation: 0.5, brightness: 0.9), Pal.primary], startPoint: .top, endPoint: .bottom) }
                 Pal.surface.opacity(0.5)
             }
         case "dim":
             ZStack {
                 Pal.surface
-                if let u = API.url(cover), !cover.isEmpty { AsyncImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color.clear } }
+                if let u = API.url(cover), !cover.isEmpty { CImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color.clear } }
                 else { Color(hue: hue, saturation: 0.4, brightness: 0.8) }
                 LinearGradient(colors: [Pal.surface.opacity(0.55), Pal.surface.opacity(0.92)], startPoint: .top, endPoint: .bottom)
             }

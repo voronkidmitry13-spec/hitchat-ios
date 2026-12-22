@@ -36,7 +36,7 @@ struct StoryBackdrop: View {
                 if m.s("type").hasPrefix("video") || m.s("url").range(of: "\\.(mp4|mov|m4v|webm)$", options: [.regularExpression, .caseInsensitive]) != nil {
                     if let u = API.url(m.s("url")) { LoopingVideo(url: u) }
                 } else {
-                    AsyncImage(url: API.url(m.s("url"))) { i in i.resizable().scaledToFill() } placeholder: { ProgressView().tint(.white) }
+                    CImage(url: API.url(m.s("url"))) { i in i.resizable().scaledToFill() } placeholder: { ProgressView().tint(.white) }
                 }
             } else {
                 Text(s.s("text")).font(.system(size: 28, weight: .bold)).foregroundColor(.white).multilineTextAlignment(.center).padding(28).minimumScaleFactor(0.5)

@@ -104,7 +104,7 @@ struct MessageText: View {
                     case .word(let w): Text(w).font(.system(size: size))
                     case .emoji(let id):
                         let e = ce?.o(id)
-                        if let u = e.flatMap({ API.url($0.s("url")) }), !(e?.s("url") ?? "").isEmpty { AsyncImage(url: u) { i in i.resizable().scaledToFit() } placeholder: { Text(e?.s("emoji") ?? "🙂").font(.system(size: size)) }.frame(width: size * 1.35, height: size * 1.35) }
+                        if let u = e.flatMap({ API.url($0.s("url")) }), !(e?.s("url") ?? "").isEmpty { CImage(url: u) { i in i.resizable().scaledToFit() } placeholder: { Text(e?.s("emoji") ?? "🙂").font(.system(size: size)) }.frame(width: size * 1.35, height: size * 1.35) }
                         else { Text(e?.s("emoji") ?? "🙂").font(.system(size: size)) }
                     }
                 }

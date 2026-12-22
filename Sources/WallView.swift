@@ -51,7 +51,7 @@ struct WallView: View {
                             }.buttonStyle(.plain)
                         }
                     }.padding(3).background(Pal.containerHigh).clipShape(Capsule())
-                }.background(.ultraThinMaterial)
+                }
             }
             .task(id: tab) { await load() }
             .fullScreenCover(isPresented: $sheet) {
@@ -146,7 +146,7 @@ struct WallView: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14).fill(Color.brand.opacity(0.3))
                     if !t.s("cover").isEmpty {
-                        AsyncImage(url: API.url(t.s("cover"))) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }
+                        CImage(url: API.url(t.s("cover"))) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }
                     }
                     Color.black.opacity(0.3)
                     Image(systemName: on && tp.playing ? "pause.fill" : "play.fill").foregroundColor(.white).font(.title3)

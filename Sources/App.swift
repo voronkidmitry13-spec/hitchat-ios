@@ -64,13 +64,25 @@ final class Store: ObservableObject {
         if Store.demo { return }
         do {
             let d = try await API.get("/api/state")
-            // assign only what really changed: every assignment redraws every screen that watches the store
-            func same(_ a: Any?, _ b: Any?) -> Bool { (a as? NSObject)?.isEqual(b) ?? false }
-            let nm = d.o("currentUser") ?? [:]; if !same(nm as NSDictionary, me as NSDictionary) { me = nm }
-            let nc = d.a("chats"); if !same(nc as NSArray, chats as NSArray) { chats = nc }
-            let nk = d.a("contacts"); if !same(nk as NSArray, contacts as NSArray) { contacts = nk }
-            let nf = d.a("folders"); if !same(nf as NSArray, folders as NSArray) { folders = nf }
-            if let m = d["messages"] as? [String: [J]], !same(m as NSDictionary, messages as NSDictionary) { messages = m }
+            // compare with what we show on a background thread and assign only what really changed:
+            // every assignment redraws every screen that watches the store
+            let oMe = me, oChats = chats, oContacts = contacts, oFolders = folders, oMessages = messages
+            let diff = await Task.detached(priority: .userInitiated) { () -> (J?, [J]?, [J]?, [J]?, [String: [J]]?) in
+                func same(_ a: Any?, _ b: Any?) -> Bool { (a as? NSObject)?.isEqual(b) ?? false }
+                let nm = d.o("currentUser") ?? [:]
+                let nc = d.a("chats"), nk = d.a("contacts"), nf = d.a("folders")
+                let msg = d["messages"] as? [String: [J]]
+                return (same(nm as NSDictionary, oMe as NSDictionary) ? nil : nm,
+                        same(nc as NSArray, oChats as NSArray) ? nil : nc,
+                        same(nk as NSArray, oContacts as NSArray) ? nil : nk,
+                        same(nf as NSArray, oFolders as NSArray) ? nil : nf,
+                        (msg != nil && !same(msg! as NSDictionary, oMessages as NSDictionary)) ? msg : nil)
+            }.value
+            if let v = diff.0 { me = v }
+            if let v = diff.1 { chats = v }
+            if let v = diff.2 { contacts = v }
+            if let v = diff.3 { folders = v }
+            if let v = diff.4 { messages = v }
             loggedIn = true; offline = false
         } catch let e as API.Err where e.status == 401 {
             loggedIn = false

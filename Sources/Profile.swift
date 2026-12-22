@@ -94,7 +94,7 @@ struct ProfileScreen: View {
                 let m = g.o("model") ?? [:]
                 Button { giftOpen = g } label: {
                     Group {
-                        if let url = API.url(m.s("img")), !m.s("img").isEmpty { AsyncImage(url: url) { x in x.resizable().scaledToFit() } placeholder: { Color.clear }.frame(width: 32, height: 32) }
+                        if let url = API.url(m.s("img")), !m.s("img").isEmpty { CImage(url: url) { x in x.resizable().scaledToFit() } placeholder: { Color.clear }.frame(width: 32, height: 32) }
                         else { Text(m.s("emoji")).font(.system(size: 26)) }
                     }.frame(width: 48, height: 48).background(Pal.pageBg, in: Circle()).shadow(color: .black.opacity(0.18), radius: 4, y: 2)
                 }.buttonStyle(.plain).offset(x: spots[i].0, y: spots[i].1)
@@ -224,7 +224,7 @@ struct ProfileScreen: View {
         case 1: grid(gifts, "Подарков пока нет") { g in Button { giftOpen = g } label: { giftCell(g) }.buttonStyle(.plain) }
         case 2: grid(content.a("media"), "Медиа пока нет") { m in
             Button { shown = m.s("url") } label: {
-                AsyncImage(url: API.url(m.s("url"))) { i in i.resizable().scaledToFill() } placeholder: { Pal.containerHigh }
+                CImage(url: API.url(m.s("url"))) { i in i.resizable().scaledToFill() } placeholder: { Pal.containerHigh }
                     .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }.buttonStyle(.plain)
         }

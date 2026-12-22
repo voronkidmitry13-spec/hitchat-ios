@@ -345,7 +345,7 @@ struct ChatView: View {
             }
             Spacer()
             Button(action: close) { Image(systemName: "xmark").foregroundColor(Pal.onVariant) }
-        }.padding(.horizontal, 16).padding(.vertical, 8).background(.ultraThinMaterial)
+        }.padding(.horizontal, 16).padding(.vertical, 8).glass(RoundedRectangle(cornerRadius: 18, style: .continuous)).padding(.horizontal, 10)
     }
 
     // MARK: actions
@@ -561,7 +561,7 @@ struct Bubble: View {
             let u = a.s("url"), t = a.s("type"), n = a.s("name")
             if t.hasPrefix("image") || u.range(of: "\\.(png|jpe?g|webp|gif|heic)$", options: [.regularExpression, .caseInsensitive]) != nil {
                 Button { open(u) } label: {
-                    AsyncImage(url: API.url(u)) { i in i.resizable().scaledToFill() } placeholder: { ZStack { Pal.containerHigh; ProgressView() } }
+                    CImage(url: API.url(u)) { i in i.resizable().scaledToFill() } placeholder: { ZStack { Pal.containerHigh; ProgressView() } }
                         .frame(width: 250, height: 220).clipped().clipShape(RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(.plain)
             } else if t.hasPrefix("video") || isVideoURL(u) {
@@ -721,7 +721,7 @@ struct ImageViewer: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
-            AsyncImage(url: API.url(url)) { i in i.resizable().scaledToFit() } placeholder: { ProgressView().tint(.white) }
+            CImage(url: API.url(url)) { i in i.resizable().scaledToFit() } placeholder: { ProgressView().tint(.white) }
                 .scaleEffect(scale).gesture(MagnificationGesture().onChanged { scale = max(1, $0) }.onEnded { _ in withAnimation { scale = 1 } })
             Button(action: close) { Image(systemName: "xmark.circle.fill").font(.system(size: 34)).foregroundColor(.white.opacity(0.9)).padding(20) }
         }
@@ -821,24 +821,16 @@ struct SendMoneySheet: View {
     let chatId: String
     @State private var amount = ""
     @State private var err = ""
+    private var value: Double { Double(amount.replacingOccurrences(of: ",", with: ".")) ?? 0 }
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Сумма в ISK") { TextField("0", text: $amount).keyboardType(.decimalPad) }
-                if !err.isEmpty { Text(err).foregroundColor(Pal.error) }
+        AppPage(title: "Перевод", action: "Отправить", actionDisabled: value <= 0, onAction: {
+            Task {
+                do { _ = try await API.post("/api/wallet/send", ["chatId": chatId, "amount": value]); await st.refresh(); dismiss() }
+                catch { err = error.localizedDescription }
             }
-            .navigationTitle("Перевод").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Отправить") {
-                        Task {
-                            do { _ = try await API.post("/api/wallet/send", ["chatId": chatId, "amount": Double(amount.replacingOccurrences(of: ",", with: ".")) ?? 0]); await st.refresh(); dismiss() }
-                            catch { err = error.localizedDescription }
-                        }
-                    }.disabled((Double(amount.replacingOccurrences(of: ",", with: ".")) ?? 0) <= 0)
-                }
-            }
+        }) {
+            FSection(title: "Сумма в ISK") { TextField("0", text: $amount).keyboardType(.decimalPad).font(.system(size: 28, weight: .bold)).padding(16) }
+            if !err.isEmpty { Text(err).foregroundColor(Pal.error).padding(.horizontal, 24) }
         }
     }
 }

@@ -56,7 +56,7 @@ struct ChatsView: View {
                                         folderBar
                                         LazyVStack(spacing: 0) {
                                             ForEach(list) { c in
-                                                Button { openChat(c.j) } label: { ChatRow(c: c.j) }.buttonStyle(.plain)
+                                                Button { openChat(c.j) } label: { ChatRow(c: c.j, meId: st.me.s("id")) }.buttonStyle(.plain)
                                                     .contextMenu { chatMenu(c.j) }
                                             }
                                             if q.count >= 2 { remoteResults }
@@ -293,14 +293,14 @@ struct NewChatSheet: View {
 }
 
 struct ChatRow: View {
-    @EnvironmentObject var st: Store
     let c: J
+    let meId: String
     var body: some View {
         HStack(spacing: 14) {
             ChatAvatar(c: c, size: 56)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    (peerUser(c, me: st.me.s("id")).map { MarkedName(u: $0, size: 18, name: c.s("title")) } ?? MarkedName(c.s("title"), size: 18)).font(.system(size: 18, weight: .semibold)).foregroundColor(Pal.onSurface).lineLimit(1)
+                    (peerUser(c, me: meId).map { MarkedName(u: $0, size: 18, name: c.s("title")) } ?? MarkedName(c.s("title"), size: 18)).font(.system(size: 18, weight: .semibold)).foregroundColor(Pal.onSurface).lineLimit(1)
                     if c.b("pinned") { Image(systemName: "pin.fill").font(.system(size: 12)).foregroundColor(Pal.onVariant) }
                     if c.b("muted") { Image(systemName: "bell.slash.fill").font(.system(size: 12)).foregroundColor(Pal.onVariant) }
                     Spacer()

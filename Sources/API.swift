@@ -124,7 +124,7 @@ struct AvatarView: View {
         ZStack {
             Circle().fill(Color(hex: color))
             if let u = API.url(url), !url.isEmpty {
-                AsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { Color.clear }
+                CImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { Color.clear }
                     .clipShape(Circle())
             } else {
                 Text(initials).font(.system(size: size * 0.38, weight: .bold)).foregroundColor(.white)

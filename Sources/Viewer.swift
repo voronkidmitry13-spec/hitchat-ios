@@ -87,7 +87,7 @@ struct ZoomableImage: View {
     @State private var offset: CGSize = .zero
     @State private var lastOffset: CGSize = .zero
     var body: some View {
-        AsyncImage(url: API.url(url)) { i in i.resizable().scaledToFit() } placeholder: { ProgressView().tint(.white) }
+        CImage(url: API.url(url)) { i in i.resizable().scaledToFit() } placeholder: { ProgressView().tint(.white) }
             .scaleEffect(scale).offset(offset)
             .gesture(MagnificationGesture().onChanged { scale = max(1, base * $0) }.onEnded { _ in base = scale; if scale <= 1 { withAnimation { offset = .zero; lastOffset = .zero } } })
             .simultaneousGesture(DragGesture().onChanged { v in if scale > 1 { offset = CGSize(width: lastOffset.width + v.translation.width, height: lastOffset.height + v.translation.height) } }.onEnded { _ in lastOffset = offset })
@@ -139,7 +139,7 @@ struct MediaCarousel: View {
                     VideoThumb(url: it.url).frame(maxWidth: .infinity).frame(height: items.count > 1 ? 320 : 260)
                     Image(systemName: "play.circle.fill").font(.system(size: 54)).foregroundColor(.white.opacity(0.9)).shadow(radius: 4)
                 } else {
-                    AsyncImage(url: API.url(it.url)) { img in img.resizable().scaledToFill() } placeholder: { Pal.containerHigh.overlay(ProgressView()) }
+                    CImage(url: API.url(it.url)) { img in img.resizable().scaledToFill() } placeholder: { Pal.containerHigh.overlay(ProgressView()) }
                         .frame(maxWidth: .infinity).frame(height: items.count > 1 ? 320 : nil).frame(maxHeight: 420).clipped()
                 }
             }

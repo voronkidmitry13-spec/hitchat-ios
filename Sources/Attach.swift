@@ -364,7 +364,7 @@ struct StickerPanel: View {
 
     @ViewBuilder private func packThumb(_ p: J) -> some View {
         if let f = p.a("items").first {
-            if !f.s("url").isEmpty && f.s("url") != "null", let u = API.url(f.s("url")) { AsyncImage(url: u) { i in i.resizable().scaledToFit() } placeholder: { Color.clear }.frame(width: 30, height: 30) }
+            if !f.s("url").isEmpty && f.s("url") != "null", let u = API.url(f.s("url")) { CImage(url: u) { i in i.resizable().scaledToFit() } placeholder: { Color.clear }.frame(width: 30, height: 30) }
             else { Text(f.s("e").isEmpty ? String(p.s("title").prefix(1)) : f.s("e")).font(.system(size: 24)) }
         } else { Text(String(p.s("title").prefix(1))) }
     }
@@ -451,7 +451,7 @@ struct StickerPanel: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 8) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, it in
                 Button { CECache.shared.remember([it]); onEmoji(":ce-" + it.s("id") + ":") } label: {
-                    AsyncImage(url: API.url(it.s("url"))) { i in i.resizable().scaledToFit() } placeholder: { Text(it.s("emoji")) }.frame(width: 44, height: 44)
+                    CImage(url: API.url(it.s("url"))) { i in i.resizable().scaledToFit() } placeholder: { Text(it.s("emoji")) }.frame(width: 44, height: 44)
                 }.buttonStyle(.plain)
             }
         }.padding(.horizontal, 10)
@@ -467,7 +467,7 @@ struct StickerPanel: View {
 
     @ViewBuilder private func stickerCell(_ it: J) -> some View {
         if !it.s("url").isEmpty && it.s("url") != "null", let u = API.url(it.s("url")) {
-            AsyncImage(url: u) { i in i.resizable().scaledToFit() } placeholder: { ProgressView() }.frame(height: 76)
+            CImage(url: u) { i in i.resizable().scaledToFit() } placeholder: { ProgressView() }.frame(height: 76)
         } else { Text(it.s("e")).font(.system(size: 54)).frame(height: 76) }
     }
 

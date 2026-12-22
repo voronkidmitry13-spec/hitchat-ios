@@ -23,14 +23,14 @@ struct MarkedName: View {
             if badge { mark("hitchat-badge.png", round: true) }
             Text(name).lineLimit(1).minimumScaleFactor(0.7)
             if !emojiUrl.isEmpty, let u = API.url(emojiUrl) {
-                AsyncImage(url: u) { i in i.resizable().scaledToFit() } placeholder: { Color.clear }.frame(width: m, height: m)
+                CImage(url: u) { i in i.resizable().scaledToFit() } placeholder: { Color.clear }.frame(width: m, height: m)
             } else if !emoji.isEmpty && !emoji.hasPrefix(":ce-") { Text(emoji) }
             if verified { mark("hitchat-verified.png", round: false) }
         }
     }
 
     private func mark(_ file: String, round: Bool) -> some View {
-        AsyncImage(url: API.url("/assets/" + file)) { i in i.resizable().scaledToFit() } placeholder: { Color.clear }
+        CImage(url: API.url("/assets/" + file)) { i in i.resizable().scaledToFit() } placeholder: { Color.clear }
             .frame(width: m, height: m).clipShape(Circle())
     }
 }
@@ -64,7 +64,7 @@ struct BannerView: View {
 
     @ViewBuilder private func media(_ url: URL, w: CGFloat) -> some View {
         if isVideoURL(banner) { BannerLoop(url: url).frame(width: w, height: height).clipped() }
-        else { AsyncImage(url: url) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }.frame(width: w, height: height).clipped() }
+        else { CImage(url: url) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }.frame(width: w, height: height).clipped() }
     }
 }
 
