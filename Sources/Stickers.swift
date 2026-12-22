@@ -42,6 +42,36 @@ func prepareSticker(_ d: Data, limit: CGFloat, round: Bool) -> Data? {
     return out.pngData()
 }
 
+/// A picked file ready to become a sticker: still pictures are shrunk to PNG, short videos and GIFs go as they are
+/// (the server turns video into an animated WebP).
+struct StickerFile { var name: String; var data: Data; var video: Bool; var thumb: Data }
+
+func stickerFile(from it: PhotosPickerItem, limit: CGFloat, round: Bool) async -> StickerFile? {
+    guard let d = try? await it.loadTransferable(type: Data.self) else { return nil }
+    let t = it.supportedContentTypes
+    if t.contains(where: { $0.conforms(to: .movie) }) {
+        if d.count > 3 * 1024 * 1024 { return nil }
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+        try? d.write(to: tmp)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let g = AVAssetImageGenerator(asset: AVAsset(url: tmp)); g.appliesPreferredTrackTransform = true
+        g.maximumSize = CGSize(width: 256, height: 256)
+        let thumb = (try? g.copyCGImage(at: .zero, actualTime: nil)).flatMap { UIImage(cgImage: $0).pngData() } ?? Data()
+        return StickerFile(name: "sticker.mp4", data: d, video: true, thumb: thumb)
+    }
+    if t.contains(where: { $0.conforms(to: .gif) }) {
+        if d.count > 1024 * 1024 { return nil }
+        return StickerFile(name: "sticker.gif", data: d, video: false, thumb: d)
+    }
+    guard let p = prepareSticker(d, limit: limit, round: round) else { return nil }
+    return StickerFile(name: "sticker.png", data: p, video: false, thumb: p)
+}
+
+func uploadStickerFile(_ f: StickerFile, emoji: Bool) async throws -> String {
+    if f.video { return try await API.uploadAtt(name: f.name, data: f.data, extra: ["sticker": "webp", "emoji": emoji]).s("url") }
+    return try await API.upload(name: f.name, data: f.data)
+}
+
 struct PackThumb: View {
     let item: J
     var size: CGFloat = 46
@@ -206,6 +236,9 @@ struct StickersPage: View {
 struct DraftSticker: Identifiable {
     let id = UUID()
     var data: Data
+    var name2 = "sticker.png"
+    var video = false
+    var thumb = Data()
     var emoji = "🙂"
     var name = ""
     var sound: String? = nil
@@ -234,8 +267,8 @@ struct PackCreatePage: View {
                 Text("Эмодзи").tag(true)
             }.pickerStyle(.segmented).padding(.horizontal, 16)
             Toggle("Скруглить углы", isOn: $round).padding(.horizontal, 22).tint(Pal.primary)
-            PhotosPicker(selection: $picks, maxSelectionCount: 120, matching: .images) {
-                Label("Добавить картинки", systemImage: "photo.on.rectangle.angled").font(.system(size: 16, weight: .semibold)).foregroundColor(Pal.primary)
+            PhotosPicker(selection: $picks, maxSelectionCount: 120, matching: .any(of: [.images, .videos])) {
+                Label("Добавить картинки, GIF и видео", systemImage: "photo.on.rectangle.angled").font(.system(size: 16, weight: .semibold)).foregroundColor(Pal.primary)
                     .frame(maxWidth: .infinity).frame(height: 50).overlay(Capsule().stroke(Pal.primary.opacity(0.5), lineWidth: 1.5))
             }.padding(.horizontal, 16).disabled(!busy.isEmpty || drafts.count >= 120)
             Text((busy.isEmpty ? (emojiKind ? "Эмодзи" : "Стикеры") + " · \(drafts.count) из 120" : busy)).font(.system(size: 13)).foregroundColor(Pal.onVariant)
@@ -245,7 +278,7 @@ struct PackCreatePage: View {
                     Button { editId = d.id.uuidString } label: {
                         VStack(spacing: 2) {
                             Group {
-                                if let ui = UIImage(data: d.data) { Image(uiImage: ui).resizable().scaledToFit() } else { Color.clear }
+                                if let ui = UIImage(data: d.thumb.isEmpty ? d.data : d.thumb) { Image(uiImage: ui).resizable().scaledToFit() } else { Color.clear }
                             }.frame(width: 64, height: 64)
                             Text(d.sound == nil ? (d.emoji.isEmpty ? "🙂" : d.emoji) : (d.emoji.isEmpty ? "🙂" : d.emoji) + " ♪").font(.system(size: 12)).foregroundColor(Pal.onVariant)
                         }.padding(4).background(Pal.container).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -273,7 +306,7 @@ struct PackCreatePage: View {
         Task {
             for it in items {
                 if drafts.count >= 120 { break }
-                if let d = try? await it.loadTransferable(type: Data.self), let p = prepareSticker(d, limit: limit, round: r) { drafts.append(DraftSticker(data: p)) }
+                if let f = await stickerFile(from: it, limit: limit, round: r) { drafts.append(DraftSticker(data: f.data, name2: f.name, video: f.video, thumb: f.thumb)) } else { note = "Файл не подходит (видео до 3 МБ, GIF до 1 МБ)" }
             }
             picks = []
         }
@@ -286,7 +319,7 @@ struct PackCreatePage: View {
                 var items: [J] = []
                 for (i, d) in drafts.enumerated() {
                     busy = "Загрузка \(i + 1) из \(drafts.count)"
-                    let url = try await API.upload(name: "sticker.png", data: d.data)
+                    let url = try await uploadStickerFile(StickerFile(name: d.name2, data: d.data, video: d.video, thumb: d.thumb), emoji: emojiKind)
                     var it: J = ["url": url, "emoji": d.emoji.isEmpty ? "🙂" : d.emoji, "name": d.name]
                     if let s = d.sound { it["sound"] = s }
                     items.append(it)
@@ -309,7 +342,7 @@ struct DraftEditPage: View {
 
     var body: some View {
         AppPage(title: "Картинка", action: "Готово", onAction: { dismiss() }) {
-            if let ui = UIImage(data: draft.data) { Image(uiImage: ui).resizable().scaledToFit().frame(height: 120) }
+            if let ui = UIImage(data: draft.thumb.isEmpty ? draft.data : draft.thumb) { Image(uiImage: ui).resizable().scaledToFit().frame(height: 120) }
             FSection(title: "Название (для поиска)") { TextField("Название", text: $draft.name).padding(18) }
             FSection(title: "Эмодзи") { TextField("Эмодзи", text: $draft.emoji).padding(18) }
             soundBlock
@@ -388,8 +421,8 @@ struct PackEditPage: View {
                         }.buttonStyle(.plain)
                     }
                 }.padding(.horizontal, 14)
-                PhotosPicker(selection: $picks, maxSelectionCount: 120, matching: .images) {
-                    Label(busy ? "Загрузка…" : "Добавить картинки", systemImage: "plus").font(.system(size: 16, weight: .semibold)).foregroundColor(Pal.primary)
+                PhotosPicker(selection: $picks, maxSelectionCount: 120, matching: .any(of: [.images, .videos])) {
+                    Label(busy ? "Загрузка…" : "Добавить картинки, GIF и видео", systemImage: "plus").font(.system(size: 16, weight: .semibold)).foregroundColor(Pal.primary)
                         .frame(maxWidth: .infinity).frame(height: 50).overlay(Capsule().stroke(Pal.primary.opacity(0.5), lineWidth: 1.5))
                 }.padding(.horizontal, 16).disabled(busy || its.count >= 120)
                 if !note.isEmpty { Text(note).font(.system(size: 14, weight: .semibold)).foregroundColor(Pal.error) }
@@ -432,8 +465,8 @@ struct PackEditPage: View {
             do {
                 var arr: [J] = []
                 for it in items.prefix(120) {
-                    if let d = try? await it.loadTransferable(type: Data.self), let p = prepareSticker(d, limit: emoji ? 128 : 512, round: true) {
-                        let url = try await API.upload(name: "sticker.png", data: p)
+                    if let f = await stickerFile(from: it, limit: emoji ? 128 : 512, round: true) {
+                        let url = try await uploadStickerFile(f, emoji: emoji)
                         arr.append(["url": url, "emoji": "🙂", "name": ""])
                     }
                 }

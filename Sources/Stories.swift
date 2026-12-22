@@ -37,21 +37,23 @@ struct StoryBackdrop: View {
                 if m.s("type").hasPrefix("video") || m.s("url").range(of: "\\.(mp4|mov|m4v|webm)$", options: [.regularExpression, .caseInsensitive]) != nil {
                     if live, let u = API.url(m.s("url")) { LoopingVideo(url: u) } else { VideoThumb(url: m.s("url")) }
                 } else {
-                    CImage(url: API.url(m.s("url"))) { i in i.resizable().scaledToFill() } placeholder: { ProgressView().tint(.white) }
+                    CImage(url: API.url(m.s("url"))) { i in i.resizable().scaledToFill() } placeholder: { ProgressView().tint(.white) }.storyFilter(s.s("filter"))
                 }
             } else {
                 Text(s.s("text")).font(.system(size: 28, weight: .bold)).foregroundColor(.white).multilineTextAlignment(.center).padding(28).minimumScaleFactor(0.5)
             }
+            StoryOverlaysView(s: s)
         }
     }
 }
 
 struct LoopingVideo: View {
     let url: URL
+    var muted = false
     @State private var player = AVPlayer()
     var body: some View {
         VideoPlayer(player: player).disabled(true)
-            .onAppear { player.replaceCurrentItem(with: AVPlayerItem(url: url)); player.isMuted = false; player.play() }
+            .onAppear { player.replaceCurrentItem(with: AVPlayerItem(url: url)); player.isMuted = muted; player.play() }
             .onDisappear { player.pause() }
     }
 }
@@ -234,82 +236,3 @@ struct StoryViewer: View {
     }
 }
 
-struct NewStorySheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject var st: Store
-    @State private var text = ""
-    @State private var pal = 0
-    @State private var pick: PhotosPickerItem? = nil
-    @State private var media: J? = nil
-    @State private var previewData: Data? = nil
-    @State private var hours = 24
-    @State private var busy = false
-    @State private var err = ""
-
-    var body: some View {
-        NavigationStack {
-            AppPage(title: "Новая история", action: busy ? "…" : "Опубликовать", actionDisabled: busy || (media == nil && text.trimmingCharacters(in: .whitespaces).isEmpty), onAction: { publish() }) {
-            VStack(spacing: 14) {
-                ZStack {
-                    LinearGradient(colors: [Color(hex: storyPalettes[pal].0), Color(hex: storyPalettes[pal].1)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    if let d = previewData, let ui = UIImage(data: d) { Image(uiImage: ui).resizable().scaledToFill() }
-                    if media == nil || !text.isEmpty {
-                        TextField(media == nil ? "Напишите что-нибудь…" : "Подпись", text: $text, axis: .vertical).multilineTextAlignment(.center)
-                            .font(.system(size: 26, weight: .bold)).foregroundColor(.white).padding(24)
-                    }
-                }.frame(maxWidth: .infinity).aspectRatio(0.62, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(.horizontal, 24)
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(0..<storyPalettes.count, id: \.self) { i in
-                            Button { pal = i } label: {
-                                Circle().fill(LinearGradient(colors: [Color(hex: storyPalettes[i].0), Color(hex: storyPalettes[i].1)], startPoint: .top, endPoint: .bottom)).frame(width: 36, height: 36)
-                                    .overlay(Circle().stroke(Pal.onSurface, lineWidth: pal == i ? 3 : 0))
-                            }.buttonStyle(.plain)
-                        }
-                    }.padding(.horizontal, 24)
-                }
-                HStack(spacing: 12) {
-                    PhotosPicker(selection: $pick, matching: .any(of: [.images, .videos])) {
-                        Label(media == nil ? "Фото / видео" : "Заменить", systemImage: "photo.on.rectangle").font(.system(size: 15, weight: .semibold))
-                            .padding(.horizontal, 16).frame(height: 44).glass(Capsule())
-                    }
-                    Picker("", selection: $hours) { ForEach([6, 12, 24, 48], id: \.self) { Text("\($0) ч").tag($0) } }.pickerStyle(.menu)
-                    Spacer()
-                }.padding(.horizontal, 24)
-                if !err.isEmpty { Text(err).foregroundColor(Pal.error).font(.footnote) }
-                Spacer()
-            }
-            .padding(.top, 10)
-            }
-            .onChange(of: pick) { it in load(it) }
-        }
-    }
-
-    private func load(_ it: PhotosPickerItem?) {
-        guard let it = it else { return }
-        Task {
-            busy = true; err = ""
-            if let d = try? await it.loadTransferable(type: Data.self) {
-                let t = it.supportedContentTypes.first
-                let ext = t?.preferredFilenameExtension ?? "jpg"
-                do {
-                    let u = try await API.upload(name: "story.\(ext)", data: d)
-                    media = ["url": u, "type": (t?.conforms(to: .movie) ?? false) ? "video/mp4" : "image/jpeg"]
-                    previewData = (t?.conforms(to: .movie) ?? false) ? nil : d
-                } catch { err = error.localizedDescription }
-            }
-            busy = false
-        }
-    }
-
-    private func publish() {
-        busy = true; err = ""
-        Task {
-            var body: J = ["text": text.trimmingCharacters(in: .whitespacesAndNewlines), "color": storyPalettes[pal].0, "color2": storyPalettes[pal].1, "hours": hours]
-            if let m = media { body["media"] = m }
-            do { _ = try await API.post("/api/stories", body); await st.loadStories(); dismiss() } catch { err = error.localizedDescription }
-            busy = false
-        }
-    }
-}
