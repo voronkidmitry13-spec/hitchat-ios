@@ -38,6 +38,9 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee build.log | tail -n 60
+      - name: Show errors
+        if: failure()
+        run: grep -E "error:|error \(|Stack dump|While " build.log | head -40 || true
       - name: Package unsigned IPA
         run: |
           mkdir Payload
