@@ -69,7 +69,7 @@ struct ProfileScreen: View {
     // MARK: cover
     private var cover: some View {
         ZStack(alignment: .bottom) {
-            BannerView(banner: u.s("banner"), accent: accent, height: 250).frame(maxHeight: .infinity, alignment: .top)
+            BannerView(banner: u.s("banner"), accent: accent, height: 210).frame(maxHeight: .infinity, alignment: .top)
 
             AvatarView(url: u.s("avatar"), initials: initialsOf(u.s("name")), color: u.s("color"), size: 108)
                 .padding(5).background(Pal.pageBg, in: Circle()).shadow(color: .black.opacity(0.2), radius: 8, y: 3)
@@ -87,27 +87,27 @@ struct ProfileScreen: View {
 
     private var topInset: CGFloat { (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.top) ?? 47 }
 
-    private var worn: [J] { Array(gifts.filter { $0.b("pinned") }.prefix(6)) }
-    /// Worn gifts hang around the avatar like in Telegram: along an arc over the avatar, each one gently floating.
+    private var worn: [J] { Array(gifts.filter { $0.b("pinned") }.prefix(4)) }
+    /// Worn gifts (up to 4) sit in round badges around the avatar, like on Android; each one floats a little.
     private var wornGifts: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 24)) { tl in
+        let spots: [(CGFloat, CGFloat)] = [(96, 45), (-96, 45), (84, -11), (-84, -11)]
+        return TimelineView(.periodic(from: .now, by: 1.0 / 24)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             ZStack {
                 ForEach(Array(worn.enumerated()), id: \.offset) { i, g in
-                    let n = Double(worn.count)
-                    let base = n <= 1 ? 1.5 * Double.pi : Double.pi + Double.pi * Double(i) / (n - 1)
-                    let a = base + 0.07 * sin(t * 0.8 + Double(i))
-                    let bob = 3.5 * sin(t * 1.3 + Double(i) * 1.7)
                     let m = g.o("model") ?? [:]
+                    let bob = 2.5 * sin(t * 1.3 + Double(i) * 1.7)
                     Button { giftOpen = g } label: {
                         Group {
-                            if let url = API.url(m.s("img")), !m.s("img").isEmpty { CImage(url: url) { x in x.resizable().scaledToFit() } placeholder: { Color.clear } }
-                            else { Text(m.s("emoji")).font(.system(size: 32)) }
-                        }.frame(width: 42, height: 42).shadow(color: .black.opacity(0.28), radius: 5, y: 2)
-                    }.buttonStyle(.plain).offset(x: CGFloat(cos(a) * 112), y: CGFloat(sin(a) * 82 + bob))
+                            if let url = API.url(m.s("img")), !m.s("img").isEmpty { CImage(url: url) { x in x.resizable().scaledToFit() } placeholder: { Color.clear }.frame(width: 34, height: 34) }
+                            else { Text(m.s("emoji").isEmpty ? "🎁" : m.s("emoji")).font(.system(size: 26)) }
+                        }
+                        .frame(width: 48, height: 48).background(Pal.surface, in: Circle()).padding(3).background(Pal.container, in: Circle())
+                        .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
+                    }.buttonStyle(.plain).offset(x: spots[min(i, 3)].0, y: spots[min(i, 3)].1 + CGFloat(bob))
                 }
-            }.frame(width: 320, height: 190)
-        }.frame(width: 320, height: 190).offset(y: 36)
+            }.frame(width: 320, height: 150)
+        }.frame(width: 320, height: 150)
     }
 
     private func glassButton(_ icon: String, _ action: @escaping () -> Void) -> some View {

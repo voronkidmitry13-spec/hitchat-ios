@@ -80,10 +80,10 @@ struct BannerView: View {
                 ZStack {
                     LinearGradient(colors: [accent, accent.opacity(0.55), Pal.primary.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)
                     if !banner.isEmpty, let url = API.url(banner) { media(url, w: geo.size.width) }
-                    LinearGradient(stops: [.init(color: .black.opacity(0.28), location: 0), .init(color: .clear, location: 0.38), .init(color: .black.opacity(0.1), location: 1)], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(stops: [.init(color: .black.opacity(0.28), location: 0), .init(color: .clear, location: 0.38), .init(color: video ? .clear : .black.opacity(0.1), location: 1)], startPoint: .top, endPoint: .bottom)
                 }
                 .frame(width: geo.size.width, height: height).clipped()
-                .mask(fade(0.34, 0.96))
+                .mask { if video { Color.black } else { fade(0.34, 0.96) } }
                 if !banner.isEmpty, !video, let url = API.url(banner) {
                     media(url, w: geo.size.width).scaleEffect(1.12).blur(radius: 14)
                         .frame(width: geo.size.width, height: height).clipped()
@@ -103,18 +103,35 @@ import AVFoundation
 struct BannerLoop: UIViewRepresentable {
     let url: URL
     func makeUIView(context: Context) -> LoopView { LoopView(url: url) }
-    func updateUIView(_ v: LoopView, context: Context) {}
+    func updateUIView(_ v: LoopView, context: Context) { v.play() }
     final class LoopView: UIView {
         private let player = AVQueuePlayer(); private var looper: AVPlayerLooper?
+        private let fade = CAGradientLayer()
         override class var layerClass: AnyClass { AVPlayerLayer.self }
         init(url: URL) {
             super.init(frame: .zero)
             let item = AVPlayerItem(url: url); player.isMuted = true
+            player.preventsDisplaySleepDuringVideoPlayback = false
             looper = AVPlayerLooper(player: player, templateItem: item)
             let l = layer as! AVPlayerLayer; l.player = player; l.videoGravity = .resizeAspectFill
-            player.play()
+            // the bottom of the picture melts into the page with the same eased curve as the still banners
+            var cols: [CGColor] = [UIColor.black.cgColor], locs: [NSNumber] = [0]
+            for i in 0...12 {
+                let t = CGFloat(i) / 12, sm = t * t * (3 - 2 * t)
+                cols.append(UIColor.black.withAlphaComponent(1 - sm).cgColor); locs.append(NSNumber(value: Double(0.34 + 0.62 * t)))
+            }
+            cols.append(UIColor.clear.cgColor); locs.append(1)
+            fade.colors = cols; fade.locations = locs
+            fade.startPoint = CGPoint(x: 0.5, y: 0); fade.endPoint = CGPoint(x: 0.5, y: 1)
+            l.mask = fade
+            NotificationCenter.default.addObserver(self, selector: #selector(wake), name: UIApplication.didBecomeActiveNotification, object: nil)
+            play()
         }
         required init?(coder: NSCoder) { fatalError() }
-        deinit { player.pause() }
+        override func layoutSubviews() { super.layoutSubviews(); fade.frame = bounds }
+        override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { play() } }
+        @objc private func wake() { play() }
+        func play() { player.isMuted = true; player.play() }
+        deinit { player.pause(); NotificationCenter.default.removeObserver(self) }
     }
 }
