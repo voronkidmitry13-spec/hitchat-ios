@@ -87,11 +87,16 @@ struct ChatView: View {
     @State private var locator = OneShotLocation()
     @StateObject private var rec = Recorder()
     @State private var focus = false
+    @State private var window = 100          // how many latest messages are drawn
+    @State private var jumpTick = 0
+    @State private var jumpTop = false
+    @State private var bgIndex = 0
+    @State private var profileOpen = false
 
     private var id: String { chat.s("id") }
     private var cur: J { st.chats.first { $0.s("id") == id } ?? chat }
     private var all: [J] { st.messages[id] ?? [] }
-    private var shown: [J] { find.isEmpty ? all : all.filter { $0.s("text").localizedCaseInsensitiveContains(find) } }
+    private var shown: [J] { let l = find.isEmpty ? all : all.filter { $0.s("text").localizedCaseInsensitiveContains(find) }; return l.count > window ? Array(l.suffix(window)) : l }
     private var meId: String { st.me.s("id") }
     private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var admins: [String] { (cur["admins"] as? [String]) ?? [] }
@@ -120,7 +125,7 @@ struct ChatView: View {
                 } else { composer }
             }.padding(.bottom, barInset)
         }
-        .background(PageBackground())
+        .background(chatBackground)
         .toolbar(.hidden, for: .navigationBar)
         .fileImporter(isPresented: $importer, allowedContentTypes: [importAudio ? .audio : .item], allowsMultipleSelection: true) { r in
             if case .success(let urls) = r { for u in urls { sendFile(u) } }
@@ -132,15 +137,27 @@ struct ChatView: View {
         .onChange(of: focus) { f in if f { panel = nil } }
         .onChange(of: text) { _ in typingPing() }
         .task { await watch() }
-        .onAppear { st.depth += 1 }
+        .onAppear { st.depth += 1; bgIndex = UserDefaults.standard.integer(forKey: "chatbg-" + id) }
+        .sheet(isPresented: $profileOpen) { if let p = peer { NavigationStack { ProfileScreen(user: p) }.environmentObject(st) } }
         .onDisappear { st.depth = max(0, st.depth - 1) }
+    }
+
+    // MARK: chat background (per chat, like on Android)
+    private static let backgrounds: [(String, [String])] = [
+        ("По умолчанию", []), ("Закат", ["FFB88C", "DE6262"]), ("Океан", ["56CCF2", "2F80ED"]), ("Лес", ["A8E063", "56AB2F"]),
+        ("Ночь", ["434343", "000000"]), ("Сирень", ["C9B6F2", "8E6BE8"]), ("Мята", ["B8F2E6", "5FC9B5"])
+    ]
+    @ViewBuilder private var chatBackground: some View {
+        let cols = Self.backgrounds[min(bgIndex, Self.backgrounds.count - 1)].1
+        if cols.isEmpty { PageBackground() }
+        else { LinearGradient(colors: cols.map { Color(hex: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.55).background(Pal.pageBg).ignoresSafeArea() }
     }
 
     // MARK: header / search
     private var header: some View {
         HStack(spacing: 8) {
             RoundIconButton(icon: "arrow.left", size: 42) { dismiss() }
-            Button { info = true } label: {
+            Button { if cur.s("type") == "private" && peer != nil { profileOpen = true } else { info = true } } label: {
                 HStack(spacing: 10) {
                     ChatAvatar(c: cur, size: 38)
                     VStack(alignment: .leading, spacing: 1) {
@@ -158,6 +175,11 @@ struct ChatView: View {
             Menu {
                 Button { info = true } label: { Label("Информация", systemImage: "info.circle") }
                 Button { withAnimation { searching.toggle(); if !searching { find = "" } } } label: { Label("Поиск по чату", systemImage: "magnifyingglass") }
+                Button { jumpTop = true; jumpTick += 1 } label: { Label("К началу", systemImage: "arrow.up.to.line") }
+                Button { jumpTop = false; jumpTick += 1 } label: { Label("К последнему", systemImage: "arrow.down.to.line") }
+                Menu {
+                    ForEach(Array(Self.backgrounds.enumerated()), id: \.offset) { i, b in Button(b.0) { bgIndex = i; UserDefaults.standard.set(i, forKey: "chatbg-" + id) } }
+                } label: { Label("Фон чата", systemImage: "paintbrush") }
                 Button { chatAct("pin") } label: { Label(cur.b("pinned") ? "Открепить" : "Закрепить", systemImage: "pin") }
                 Button { chatAct("mute") } label: { Label(cur.b("muted") ? "Включить звук" : "Без звука", systemImage: "bell.slash") }
                 Button { chatAct("archive") } label: { Label(cur.b("archived") ? "Из архива" : "В архив", systemImage: "archivebox") }
@@ -192,24 +214,30 @@ struct ChatView: View {
     private var messagesView: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 4) {
+                VStack(spacing: 4) {
+                    if all.count > window && find.isEmpty {
+                        Button { window += 100 } label: { Text("Показать ранние сообщения").font(.system(size: 14, weight: .semibold)).foregroundColor(Pal.primary).padding(.horizontal, 14).padding(.vertical, 8).glass(Capsule()) }.padding(.vertical, 6)
+                    }
                     ForEach(rows) { r in
                         if let d = r.day {
                             Text(d).font(.system(size: 13, weight: .semibold)).foregroundColor(Pal.onVariant)
-                                .padding(.horizontal, 12).padding(.vertical, 4).glass(Capsule()).padding(.vertical, 6)
+                                .padding(.horizontal, 12).padding(.vertical, 4).glass(Capsule()).padding(.vertical, 6).id(r.id)
                         } else if let m = r.msg {
                             bubble(m).id(r.id)
                         }
                     }
+                    Color.clear.frame(height: 1).id("bottom")
                 }.padding(.horizontal, 10).padding(.vertical, 8)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: all.count) { _ in
-                if let l = all.last { withAnimation { proxy.scrollTo(l.s("id"), anchor: .bottom) }; markRead() }
+            .onChange(of: all.last?.s("id") ?? "") { _ in
+                proxy.scrollTo("bottom", anchor: .bottom); markRead()
             }
-            .onAppear { if let l = all.last { proxy.scrollTo(l.s("id"), anchor: .bottom) } }
-            .onChange(of: panel) { _ in
-                if let l = all.last { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { withAnimation { proxy.scrollTo(l.s("id"), anchor: .bottom) } } }
+            .onAppear { DispatchQueue.main.async { proxy.scrollTo("bottom", anchor: .bottom) }; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { proxy.scrollTo("bottom", anchor: .bottom) } }
+            .onChange(of: panel) { _ in DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { proxy.scrollTo("bottom", anchor: .bottom) } }
+            .onChange(of: focus) { f in if f { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { proxy.scrollTo("bottom", anchor: .bottom) } } }
+            .onChange(of: jumpTick) { _ in
+                if jumpTop, let f = rows.first { proxy.scrollTo(f.id, anchor: .top) } else { proxy.scrollTo("bottom", anchor: .bottom) }
             }
         }
     }
@@ -533,8 +561,8 @@ struct Bubble: View {
             let u = a.s("url"), t = a.s("type"), n = a.s("name")
             if t.hasPrefix("image") || u.range(of: "\\.(png|jpe?g|webp|gif|heic)$", options: [.regularExpression, .caseInsensitive]) != nil {
                 Button { open(u) } label: {
-                    AsyncImage(url: API.url(u)) { i in i.resizable().scaledToFit() } placeholder: { ProgressView().frame(width: 120, height: 120) }
-                        .frame(maxWidth: 250).clipShape(RoundedRectangle(cornerRadius: 14))
+                    AsyncImage(url: API.url(u)) { i in i.resizable().scaledToFill() } placeholder: { ZStack { Pal.containerHigh; ProgressView() } }
+                        .frame(width: 250, height: 220).clipped().clipShape(RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(.plain)
             } else if t.hasPrefix("video") || isVideoURL(u) {
                 Button { open(u) } label: {

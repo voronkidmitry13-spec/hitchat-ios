@@ -64,11 +64,13 @@ final class Store: ObservableObject {
         if Store.demo { return }
         do {
             let d = try await API.get("/api/state")
-            me = d.o("currentUser") ?? [:]
-            chats = d.a("chats")
-            contacts = d.a("contacts")
-            folders = d.a("folders")
-            if let m = d["messages"] as? [String: [J]] { messages = m }
+            // assign only what really changed: every assignment redraws every screen that watches the store
+            func same(_ a: Any?, _ b: Any?) -> Bool { (a as? NSObject)?.isEqual(b) ?? false }
+            let nm = d.o("currentUser") ?? [:]; if !same(nm as NSDictionary, me as NSDictionary) { me = nm }
+            let nc = d.a("chats"); if !same(nc as NSArray, chats as NSArray) { chats = nc }
+            let nk = d.a("contacts"); if !same(nk as NSArray, contacts as NSArray) { contacts = nk }
+            let nf = d.a("folders"); if !same(nf as NSArray, folders as NSArray) { folders = nf }
+            if let m = d["messages"] as? [String: [J]], !same(m as NSDictionary, messages as NSDictionary) { messages = m }
             loggedIn = true; offline = false
         } catch let e as API.Err where e.status == 401 {
             loggedIn = false
