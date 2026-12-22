@@ -62,63 +62,6 @@ struct CoinsPage: View {
     }
 }
 
-struct CoinDetail: View {
-    @Environment(\.dismiss) private var dismiss
-    let coin: J
-    @State private var range = "24h"
-    @State private var pts: [Double] = []
-    @State private var amount = ""
-    @State private var msg = ""
-    @State private var busy = false
-    private let ranges = ["24h", "7d", "30d"]
-
-    var body: some View {
-        AppPage(title: coin.s("symbol")) {
-            VStack(spacing: 12) {
-                Text(coin.s("name")).font(.system(size: 26, weight: .bold)).foregroundColor(Pal.onSurface).padding(.top, 14)
-                Text(priceText(coin.d("price")) + " ISK").font(.system(size: 34, weight: .bold)).foregroundColor(Pal.primary)
-                LineChart(values: pts).frame(height: 190).padding(.horizontal, 16)
-                HStack(spacing: 8) {
-                    ForEach(ranges, id: \.self) { r in
-                        Button { range = r; Task { await loadChart() } } label: {
-                            Text(r).font(.system(size: 14, weight: .semibold)).padding(.horizontal, 14).padding(.vertical, 7)
-                                .background(range == r ? Pal.primary : Pal.containerHigh).foregroundColor(range == r ? Pal.onPrimary : Pal.onSurface).clipShape(Capsule())
-                        }
-                    }
-                }
-                SectionCard {
-                    VStack(spacing: 12) {
-                        TextField("Количество \(coin.s("symbol"))", text: $amount).keyboardType(.decimalPad).padding(14).background(Pal.containerHigh).clipShape(RoundedRectangle(cornerRadius: 14))
-                        HStack(spacing: 10) {
-                            Button { trade("buy") } label: { Text("Купить").font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 48).background(Color(hex: "22B573")).foregroundColor(.white).clipShape(Capsule()) }
-                            Button { trade("sell") } label: { Text("Продать").font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 48).background(Pal.error).foregroundColor(Pal.surface).clipShape(Capsule()) }
-                        }.disabled(busy)
-                        if !msg.isEmpty { Text(msg).font(.footnote).foregroundColor(Pal.onVariant) }
-                    }.padding(16)
-                }
-            }
-        }
-        .task { await loadChart() }
-    }
-
-    private func loadChart() async {
-        if let d = try? await API.get("/api/coins/\(coin.s("id"))/chart?range=\(range)"), let p = d["points"] as? [[Any]] {
-            pts = p.compactMap { $0.count > 1 ? (($0[1] as? Double) ?? Double(($0[1] as? Int) ?? 0)) : nil }
-        }
-    }
-
-    private func trade(_ side: String) {
-        let a = Double(amount.replacingOccurrences(of: ",", with: ".")) ?? 0
-        guard a > 0 else { msg = "Введите количество"; return }
-        busy = true; msg = ""
-        Task {
-            do { _ = try await API.post("/api/market/trade", ["coinId": coin.s("id"), "amount": a, "side": side]); msg = side == "buy" ? "Куплено" : "Продано"; amount = ""; await loadChart() }
-            catch { msg = error.localizedDescription }
-            busy = false
-        }
-    }
-}
-
 /// A collectible gift: backdrop gradient, model picture (or emoji), name and number.
 struct GiftCard: View {
     let g: J

@@ -166,21 +166,33 @@ struct HoldRecordButton: View {
 
 final class RoundBox: ObservableObject {
     let player = AVQueuePlayer()
-    @Published var muted = true
+    @Published var sound = false      // playing with sound, like in Telegram
+    @Published var paused = false
+    @Published var progress = 0.0
     private var looper: AVPlayerLooper?
+    private var obs: Any?
     func load(_ s: String) {
-        guard looper == nil, let u = API.url(s) else { player.play(); return }
+        guard looper == nil, let u = API.url(s) else { if !sound { player.play() }; return }
         player.isMuted = true
         looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: u))
+        obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main) { [weak self] t in
+            guard let self = self, self.sound, let d = self.player.currentItem?.duration.seconds, d.isFinite, d > 0 else { return }
+            let p = min(1, t.seconds / d)
+            if p < self.progress - 0.5 { self.stopSound() } else { self.progress = p }   // looped back: the clip ended
+        }
         player.play()
     }
     func pause() { player.pause() }
-    func toggleSound() {
-        muted.toggle()
-        player.isMuted = muted
-        if !muted { try? AVAudioSession.sharedInstance().setCategory(.playback); player.seek(to: .zero) }
-        player.play()
+    func resume() { if !paused { player.play() } }
+    func tap() {
+        if !sound {
+            try? AVAudioSession.sharedInstance().setCategory(.playback)
+            sound = true; paused = false; progress = 0; player.isMuted = false
+            player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero); player.play()
+        } else if paused { paused = false; player.play() }
+        else { paused = true; player.pause() }
     }
+    func stopSound() { sound = false; paused = false; progress = 0; player.isMuted = true; player.play() }
 }
 
 final class PlayerLayerView: UIView {
@@ -205,62 +217,30 @@ struct RoundVideoView: View {
     var time = ""
     var read = false
     @StateObject private var box = RoundBox()
-    @State private var big = false
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             RoundPlayerLayer(player: box.player).frame(width: 230, height: 230).clipShape(Circle())
-            HStack(spacing: 4) {
-                if duration > 0 { Text(String(format: "%d:%02d", Int(duration) / 60, Int(duration) % 60)).monospacedDigit() }
-                if !time.isEmpty { Text(time) }
-                if read { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)) }
+                .overlay(Circle().trim(from: 0, to: box.sound ? box.progress : 0).stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)).padding(2))
+                .overlay { if box.sound && box.paused { Image(systemName: "play.fill").font(.system(size: 40)).foregroundColor(.white.opacity(0.9)).shadow(radius: 6) } }
+            if !box.sound {
+                HStack(spacing: 4) {
+                    Image(systemName: "speaker.slash.fill").font(.system(size: 10))
+                    if duration > 0 { Text(String(format: "%d:%02d", Int(duration) / 60, Int(duration) % 60)).monospacedDigit() }
+                    if !time.isEmpty { Text(time) }
+                    if read { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)) }
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.white).padding(.horizontal, 8).padding(.vertical, 4).background(Color.black.opacity(0.45)).clipShape(Capsule()).padding(.trailing, 14).padding(.bottom, 12)
             }
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(.white).padding(.horizontal, 8).padding(.vertical, 4).background(Color.black.opacity(0.45)).clipShape(Capsule()).padding(.trailing, 14).padding(.bottom, 12)
         }
         .frame(width: 230, height: 230)
+        .scaleEffect(box.sound ? 1.14 : 1)
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: box.sound)
+        .zIndex(box.sound ? 1 : 0)
         .contentShape(Circle())
-        .onTapGesture { big = true; box.pause() }
-        .onAppear { box.load(url) }
-        .onDisappear { box.pause() }
-        .fullScreenCover(isPresented: $big, onDismiss: { box.load(url) }) { RoundFullView(url: url, duration: duration) }
-    }
-}
-
-/// Tap on a round video: it grows to most of the screen over a blurred chat, plays with sound; tap closes.
-struct RoundFullView: View {
-    @Environment(\.dismiss) private var dismiss
-    let url: String
-    var duration: Double = 0
-    @State private var player = AVPlayer()
-    @State private var playing = true
-    @State private var progress = 0.0
-    @State private var obs: Any? = nil
-    var body: some View {
-        GeometryReader { g in
-            let side = min(g.size.width - 24, 420)
-            ZStack {
-                Color.black.opacity(0.78).ignoresSafeArea()
-                RoundPlayerLayer(player: player).frame(width: side, height: side).clipShape(Circle())
-                    .overlay(Circle().trim(from: 0, to: progress).stroke(Color.white, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)))
-                    .overlay { if !playing { Image(systemName: "play.fill").font(.system(size: 44)).foregroundColor(.white.opacity(0.9)).shadow(radius: 6) } }
-                    .onTapGesture { if playing { player.pause() } else { player.play() }; playing.toggle() }
-                VStack { HStack { Spacer(); Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.white).frame(width: 42, height: 42).background(Color.white.opacity(0.18)).clipShape(Circle()) }.padding(16) }; Spacer() }
-            }
-            .gesture(DragGesture().onEnded { v in if abs(v.translation.height) > 120 { dismiss() } })
-        }
-        .background(ClearBackground())
-        .onAppear {
-            guard let u = API.url(url) else { return }
-            try? AVAudioSession.sharedInstance().setCategory(.playback)
-            let it = AVPlayerItem(url: u)
-            player.replaceCurrentItem(with: it); player.isMuted = false; player.play()
-            obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main) { t in
-                let d = it.duration.seconds
-                if d.isFinite && d > 0 { progress = min(1, t.seconds / d) }
-            }
-            NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: it, queue: .main) { _ in dismiss() }
-        }
-        .onDisappear { player.pause(); if let o = obs { player.removeTimeObserver(o) } }
+        .onTapGesture { box.tap() }
+        .onAppear { box.load(url); box.resume() }
+        .onDisappear { box.pause(); if box.sound { box.stopSound(); box.pause() } }
     }
 }
 
