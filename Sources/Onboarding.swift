@@ -2,11 +2,13 @@ import SwiftUI
 
 // MARK: - sign-up: consent -> name -> username -> greeting (like Android's SignupFlow)
 
-private let trMap: [Character: String] = ["а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e", "ж": "zh", "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o",
-                                         "п": "p", "р": "r", "с": "s", "т": "t", "у": "u", "ф": "f", "х": "h", "ц": "c", "ч": "ch", "ш": "sh", "щ": "sch", "ы": "y", "э": "e", "ю": "yu", "я": "ya"]
+private let trKeys: [String] = "абвгдеёжзийклмнопрстуфхцчшщыэюя".map { String($0) }
+private let trVals: [String] = ["a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t", "u", "f", "h", "c", "ch", "sh", "sch", "y", "e", "yu", "ya"]
+private let trMap: [String: String] = Dictionary(uniqueKeysWithValues: zip(trKeys, trVals))
 
 private func slug(_ name: String) -> String {
-    var s = name.lowercased().map { trMap[$0] ?? String($0) }.joined().filter { ($0 >= "a" && $0 <= "z") || ($0 >= "0" && $0 <= "9") || $0 == "_" }
+    let mapped: String = name.lowercased().map { (ch: Character) -> String in trMap[String(ch)] ?? String(ch) }.joined()
+    var s = String(mapped.filter { (ch: Character) -> Bool in (ch >= "a" && ch <= "z") || (ch >= "0" && ch <= "9") || ch == "_" })
     if s.count < 5 { s += String(String(Int.random(in: 10000...99999)).prefix(5 - s.count + 2)) }
     return String(s.prefix(20))
 }
@@ -129,8 +131,11 @@ struct SignupFlow: View {
 struct GreetingScreen: View {
     @EnvironmentObject var st: Store
     let name: String
-    var onDone: () -> Void
-    @State private var a = false, t1 = false, t2 = false, t3 = false
+    let onDone: () -> Void
+    @State private var a = false
+    @State private var t1 = false
+    @State private var t2 = false
+    @State private var t3 = false
 
     var body: some View {
         ZStack {
