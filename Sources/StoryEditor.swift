@@ -186,9 +186,12 @@ struct NewStorySheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var st: Store
     @State private var pal = 0
-    @State private var pick: PhotosPickerItem? = nil
+    @State private var picks: [PhotosPickerItem] = []
+    @State private var photos: [UIImage] = []
+    @State private var gifData: Data? = nil
+    @State private var collage = 0
+    @State private var asChannel: String? = nil
     @State private var media: J? = nil
-    @State private var previewImg: UIImage? = nil
     @State private var isVideo = false
     @State private var mediaURL = ""
     @State private var ovs: [StoryOv] = []
@@ -207,7 +210,7 @@ struct NewStorySheet: View {
     @State private var editingNew = false
     @State private var emojiOpen = false
 
-    private var canPublish: Bool { !busy && (media != nil || !caption.trimmingCharacters(in: .whitespaces).isEmpty || !ovs.isEmpty || !inks.isEmpty) }
+    private var canPublish: Bool { !busy && (media != nil || !photos.isEmpty || !caption.trimmingCharacters(in: .whitespaces).isEmpty || !ovs.isEmpty || !inks.isEmpty) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -223,7 +226,7 @@ struct NewStorySheet: View {
         }
         .background(Color(hex: "0E0D12").ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .onChange(of: pick) { it in load(it) }
+        .onChange(of: picks) { it in load(it) }
         .sheet(item: $editing) { o in
             TextOvSheet(o: o, isNew: editingNew, onDone: { n in
                 if let i = ovs.firstIndex(where: { $0.id == n.id }) { ovs[i] = n } else { ovs.append(n) }
@@ -248,8 +251,10 @@ struct NewStorySheet: View {
     @ViewBuilder private func canvas(w: CGFloat, h: CGFloat) -> some View {
         ZStack {
             LinearGradient(colors: [Color(hex: storyPalettes[pal].0), Color(hex: storyPalettes[pal].1)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            if let ui = previewImg {
-                Image(uiImage: ui).resizable().scaledToFill().frame(width: w, height: h).clipped().storyFilter(filter)
+            if photos.count == 1 {
+                Image(uiImage: photos[0]).resizable().scaledToFill().frame(width: w, height: h).clipped().storyFilter(filter)
+            } else if photos.count > 1 {
+                CollagePreview(photos: photos, variant: collage, w: w, h: h).storyFilter(filter)
             } else if isVideo, let u = API.url(mediaURL) {
                 LoopingVideo(url: u, muted: true).frame(width: w, height: h).clipped()
             }
@@ -261,7 +266,7 @@ struct NewStorySheet: View {
                 OvItem(o: $o, size: CGSize(width: w, height: h), onEdit: { if o.k == "text" { editingNew = false; editing = o } }, onDelete: { let i = o.id; ovs.removeAll { $0.id == i } })
                     .allowsHitTesting(!drawing)
             }
-            if media == nil && ovs.isEmpty && inks.isEmpty {
+            if media == nil && photos.isEmpty && ovs.isEmpty && inks.isEmpty {
                 Text("Добавьте фото, видео, текст или рисунок").font(.system(size: 17, weight: .semibold)).foregroundColor(.white.opacity(0.85)).multilineTextAlignment(.center).padding(30).allowsHitTesting(false)
             }
             if drawing {
@@ -288,7 +293,7 @@ struct NewStorySheet: View {
             }.padding(.vertical, 8)
         } else {
             VStack(spacing: 8) {
-                if filtersOpen && previewImg != nil {
+                if filtersOpen && !photos.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(storyFilters, id: \.0) { k, t in
@@ -301,9 +306,11 @@ struct NewStorySheet: View {
                     tool("textformat", "Текст") { editingNew = true; editing = StoryOv() }
                     tool("face.smiling", "Эмодзи") { emojiOpen = true }
                     tool("pencil.tip", "Рисунок") { drawing = true; filtersOpen = false }
-                    if previewImg != nil { tool("camera.filters", "Фильтры", on: filtersOpen) { filtersOpen.toggle() } }
-                    PhotosPicker(selection: $pick, matching: .any(of: [.images, .videos])) { toolLabel("photo.on.rectangle", media == nil ? "Фото" : "Заменить", on: false) }
-                    if media == nil { tool("paintpalette", "Фон") { pal = (pal + 1) % storyPalettes.count } }
+                    if !photos.isEmpty { tool("camera.filters", "Фильтры", on: filtersOpen) { filtersOpen.toggle() } }
+                    PhotosPicker(selection: $picks, maxSelectionCount: 4, matching: .any(of: [.images, .videos])) { toolLabel("photo.on.rectangle", (media == nil && photos.isEmpty) ? "Фото" : "Ещё", on: false) }
+                    if photos.count >= 2 { tool("square.grid.2x2", "Коллаж") { collage = (collage + 1) % collageVariants(photos.count) } }
+                    if media != nil || !photos.isEmpty { tool("trash", "Убрать") { media = nil; photos = []; gifData = nil; isVideo = false; mediaURL = ""; filter = ""; collage = 0; filtersOpen = false } }
+                    else { tool("paintpalette", "Фон") { pal = (pal + 1) % storyPalettes.count } }
                 }.padding(.horizontal, 8)
             }.padding(.vertical, 6)
         }
@@ -319,7 +326,31 @@ struct NewStorySheet: View {
         }.foregroundColor(on ? Color(hex: "FFD60A") : .white).frame(maxWidth: .infinity).frame(height: 48)
     }
 
+    @ViewBuilder private var channelRow: some View {
+        let me = st.me.s("id")
+        let chans = st.chats.filter { $0.s("type") == "channel" && (($0["admins"] as? [String]) ?? []).contains(me) }
+        if !chans.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    chip("Я", asChannel == nil) { asChannel = nil }
+                    ForEach(0..<chans.count, id: \.self) { i in chip(chans[i].s("title"), asChannel == chans[i].s("id")) { asChannel = chans[i].s("id") } }
+                }.padding(.horizontal, 12)
+            }.padding(.vertical, 4)
+        }
+    }
+
+    private func chip(_ t: String, _ on: Bool, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) { Text(t).font(.system(size: 14, weight: .semibold)).lineLimit(1).foregroundColor(on ? .black : .white).padding(.horizontal, 14).frame(height: 32).background(on ? Color.white : Color.white.opacity(0.16)).clipShape(Capsule()) }.buttonStyle(.plain)
+    }
+
     private var bottomBar: some View {
+        VStack(spacing: 0) {
+            channelRow
+            bottomRow
+        }
+    }
+
+    private var bottomRow: some View {
         HStack(spacing: 8) {
             TextField("Подпись", text: $caption).foregroundColor(.white).padding(.horizontal, 16).frame(height: 46).background(Color.white.opacity(0.14)).clipShape(Capsule())
             Menu {
@@ -334,53 +365,125 @@ struct NewStorySheet: View {
 
     // MARK: media + publishing
 
-    private func load(_ it: PhotosPickerItem?) {
-        guard let it = it else { return }
+    private func load(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
         busy = true; err = ""
         Task {
             do {
-                guard let d = try await it.loadTransferable(type: Data.self) else { throw API.Err(msg: "Не удалось прочитать файл") }
-                let t = it.supportedContentTypes
-                if t.contains(where: { $0.conforms(to: .movie) }) {
+                if let v = items.first(where: { $0.supportedContentTypes.contains { $0.conforms(to: .movie) } }) {
+                    guard let d = try await v.loadTransferable(type: Data.self) else { throw API.Err(msg: "Не удалось прочитать видео") }
                     if d.count > 24 * 1024 * 1024 { throw API.Err(msg: "Видео больше 24 МБ — выберите покороче") }
                     let a = try await API.uploadAtt(name: "story.mp4", data: d)
                     media = ["url": a.s("url"), "type": a.s("type").isEmpty ? "video/mp4" : a.s("type")]
-                    mediaURL = a.s("url"); isVideo = true; previewImg = nil; filter = ""; filtersOpen = false
-                } else if t.contains(where: { $0.conforms(to: .gif) }) {
-                    let a = try await API.uploadAtt(name: "story.gif", data: d)
-                    media = ["url": a.s("url"), "type": a.s("type").isEmpty ? "image/gif" : a.s("type")]
-                    isVideo = false; previewImg = UIImage(data: d)
+                    mediaURL = a.s("url"); isVideo = true; photos = []; gifData = nil; filter = ""; filtersOpen = false
                 } else {
-                    guard let ui = UIImage(data: d), let jd = storyJPEG(ui, limit: 2000) else { throw API.Err(msg: "Не удалось подготовить фото") }
-                    let a = try await API.uploadAtt(name: "story.jpg", data: jd)
-                    media = ["url": a.s("url"), "type": a.s("type").isEmpty ? "image/jpeg" : a.s("type")]
-                    isVideo = false; previewImg = UIImage(data: jd)
+                    if isVideo { media = nil; isVideo = false; mediaURL = "" }
+                    var got: [UIImage] = []
+                    for it in items {
+                        guard let d = try await it.loadTransferable(type: Data.self), let ui = UIImage(data: d) else { continue }
+                        if items.count == 1 && photos.isEmpty && it.supportedContentTypes.contains(where: { $0.conforms(to: .gif) }) { gifData = d } else { gifData = nil }
+                        got.append(ui)
+                    }
+                    if got.isEmpty { throw API.Err(msg: "Не удалось прочитать фото") }
+                    photos = Array((photos + got).prefix(4))
+                    if photos.count > 1 { gifData = nil }
+                    if photos.count > got.count { collage = 0 }
                 }
             } catch { err = error.localizedDescription }
-            busy = false; pick = nil
+            busy = false; picks = []
         }
     }
 
     private func publish() {
         busy = true; err = ""
         Task {
-            var body: J = ["text": caption.trimmingCharacters(in: .whitespacesAndNewlines), "color": storyPalettes[pal].0, "color2": storyPalettes[pal].1, "hours": hours]
-            if let m = media { body["media"] = m }
-            if !filter.isEmpty && previewImg != nil { body["filter"] = filter }
-            if !ovs.isEmpty {
-                var arr: [J] = []
-                for o in ovs { arr.append(["k": o.k, "s": o.s, "x": o.x, "y": o.y, "z": o.z, "r": o.r, "c": o.c, "bg": o.bg]) }
-                body["overlays"] = arr
-            }
-            if !inks.isEmpty {
-                var arr: [J] = []
-                for k in inks { arr.append(["c": k.c, "w": k.w, "p": k.p]) }
-                body["strokes"] = arr
-            }
-            do { _ = try await API.post("/api/stories", body); await st.loadStories(); dismiss() } catch { err = error.localizedDescription }
+            do {
+                var body: J = ["text": caption.trimmingCharacters(in: .whitespacesAndNewlines), "color": storyPalettes[pal].0, "color2": storyPalettes[pal].1, "hours": hours]
+                if let ch = asChannel { body["channelId"] = ch }
+                if let m = media { body["media"] = m }
+                else if !photos.isEmpty {
+                    var name = "story.jpg", data: Data? = nil
+                    if let g = gifData { name = "story.gif"; data = g }
+                    else if photos.count == 1 { data = storyJPEG(photos[0], limit: 2000) }
+                    else { data = bakeCollage(photos, variant: collage) }
+                    guard let bytes = data else { throw API.Err(msg: "Не удалось подготовить фото") }
+                    let a = try await API.uploadAtt(name: name, data: bytes)
+                    body["media"] = ["url": a.s("url"), "type": a.s("type").isEmpty ? (gifData != nil ? "image/gif" : "image/jpeg") : a.s("type")]
+                    if !filter.isEmpty && gifData == nil { body["filter"] = filter }
+                    if gifData != nil && !filter.isEmpty { body["filter"] = filter }
+                }
+                if !ovs.isEmpty {
+                    var arr: [J] = []
+                    for o in ovs { arr.append(["k": o.k, "s": o.s, "x": o.x, "y": o.y, "z": o.z, "r": o.r, "c": o.c, "bg": o.bg]) }
+                    body["overlays"] = arr
+                }
+                if !inks.isEmpty {
+                    var arr: [J] = []
+                    for k in inks { arr.append(["c": k.c, "w": k.w, "p": k.p]) }
+                    body["strokes"] = arr
+                }
+                _ = try await API.post("/api/stories", body); await st.loadStories(); dismiss()
+            } catch { err = error.localizedDescription }
             busy = false
         }
     }
+}
+
+// MARK: - collage
+
+func collageRects(_ n: Int, _ v: Int) -> [[CGFloat]] {
+    switch n {
+    case 1: return [[0, 0, 1, 1]]
+    case 2: return v % 2 == 0 ? [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]] : [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]]
+    case 3:
+        switch v % 3 {
+        case 0: return [[0, 0, 0.5, 1], [0.5, 0, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]]
+        case 1: return [[0, 0, 1, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]]
+        default: return (0..<3).map { [0, CGFloat($0) / 3, 1, 1.0 / 3] }
+        }
+    default:
+        if v % 2 == 0 { return [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]] }
+        return (0..<4).map { [0, CGFloat($0) / 4, 1, 0.25] }
+    }
+}
+func collageVariants(_ n: Int) -> Int { n == 2 ? 2 : (n == 3 ? 3 : 2) }
+
+private struct CollagePreview: View {
+    let photos: [UIImage]
+    let variant: Int
+    let w: CGFloat
+    let h: CGFloat
+    var body: some View {
+        let rects = collageRects(photos.count, variant)
+        ZStack {
+            Color(hex: "111111")
+            ForEach(0..<min(photos.count, rects.count), id: \.self) { i in
+                let r = rects[i], gap: CGFloat = 2
+                Image(uiImage: photos[i]).resizable().scaledToFill()
+                    .frame(width: r[2] * w - gap * 2, height: r[3] * h - gap * 2).clipped()
+                    .position(x: (r[0] + r[2] / 2) * w, y: (r[1] + r[3] / 2) * h)
+            }
+        }.frame(width: w, height: h).clipped()
+    }
+}
+
+func bakeCollage(_ photos: [UIImage], variant: Int) -> Data? {
+    let W: CGFloat = 1080, H: CGFloat = 1920, gap: CGFloat = 8
+    let f = UIGraphicsImageRendererFormat(); f.scale = 1
+    let rects = collageRects(photos.count, variant)
+    return UIGraphicsImageRenderer(size: CGSize(width: W, height: H), format: f).image { ctx in
+        UIColor(red: 0.07, green: 0.07, blue: 0.07, alpha: 1).setFill(); ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+        for (i, r) in rects.enumerated() where i < photos.count {
+            let dest = CGRect(x: r[0] * W + gap / 2, y: r[1] * H + gap / 2, width: r[2] * W - gap, height: r[3] * H - gap)
+            let img = photos[i]
+            let k = Swift.max(dest.width / img.size.width, dest.height / img.size.height)
+            let sz = CGSize(width: img.size.width * k, height: img.size.height * k)
+            ctx.cgContext.saveGState()
+            ctx.cgContext.clip(to: dest)
+            img.draw(in: CGRect(x: dest.midX - sz.width / 2, y: dest.midY - sz.height / 2, width: sz.width, height: sz.height))
+            ctx.cgContext.restoreGState()
+        }
+    }.jpegData(compressionQuality: 0.9)
 }
 
 func storyJPEG(_ ui: UIImage, limit: CGFloat) -> Data? {
