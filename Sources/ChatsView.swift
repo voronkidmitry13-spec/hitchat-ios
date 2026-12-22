@@ -303,6 +303,10 @@ struct ChatRow: View {
                     (peerUser(c, me: meId).map { MarkedName(u: $0, size: 18, name: c.s("title")) } ?? MarkedName(c.s("title"), size: 18)).font(.system(size: 18, weight: .semibold)).foregroundColor(Pal.onSurface).lineLimit(1)
                     if c.b("pinned") { Image(systemName: "pin.fill").font(.system(size: 12)).foregroundColor(Pal.onVariant) }
                     if c.b("muted") { Image(systemName: "bell.slash.fill").font(.system(size: 12)).foregroundColor(Pal.onVariant) }
+                    if let n = c.o("streak")?.i("count"), n > 0 {
+                        HStack(spacing: 1) { Image(systemName: "flame.fill").font(.system(size: 12)); Text("\(n)").font(.system(size: 13, weight: .bold)) }
+                            .foregroundColor(Color(hex: "F97316").opacity(c.o("streak")?.b("doneToday") == true ? 1 : 0.5))
+                    }
                     Spacer()
                     Text(clock(c.o("lastMessage")?.s("createdAt") ?? c.s("createdAt"))).font(.system(size: 14)).foregroundColor(Pal.onVariant)
                 }

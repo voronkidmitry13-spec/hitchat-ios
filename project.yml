@@ -1,6 +1,7 @@
 name: Hitchat
 options:
   bundleIdPrefix: fun.hitchat
+  developmentLanguage: ru
   deploymentTarget:
     iOS: "16.0"
 settings:
@@ -27,6 +28,8 @@ targets:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: hitchat
+        CFBundleLocalizations: [ru, en]
+        CFBundleDevelopmentRegion: ru
         UILaunchScreen: {}
         CFBundleIcons:
           CFBundlePrimaryIcon:

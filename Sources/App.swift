@@ -112,6 +112,8 @@ final class Store: ObservableObject {
 struct RootView: View {
     @EnvironmentObject var st: Store
     @AppStorage("pref.accent") private var accent = -1.0
+    @AppStorage("pref.lang") private var lang = "system"
+    @State private var signing = false
     var body: some View {
         Group {
             switch st.loggedIn {
@@ -120,9 +122,14 @@ struct RootView: View {
             case .some(false):
                 LoginView()
             case .some(true):
-                MainShell().id(accent)
+                if (st.me.b("needsUsername") || st.me.s("username").isEmpty) && !st.me.isEmpty || signing {
+                    SignupFlow { signing = false }.onAppear { signing = true }
+                } else {
+                    MainShell().id(accent)
+                }
             }
         }
+        .environment(\.locale, lang == "system" ? Locale.autoupdatingCurrent : Locale(identifier: lang))
     }
 }
 

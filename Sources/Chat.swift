@@ -129,12 +129,17 @@ struct ChatView: View {
     @State private var jumpTop = false
     @State private var bgIndex = 0
     @State private var profileOpen = false
+    @State private var askStreak = false
 
     private var id: String { chat.s("id") }
     private var cur: J { st.chats.first { $0.s("id") == id } ?? chat }
     private var all: [J] { st.messages[id] ?? [] }
     private var shown: [J] { let l = find.isEmpty ? all : all.filter { $0.s("text").localizedCaseInsensitiveContains(find) }; return l.count > window ? Array(l.suffix(window)) : l }
     private var meId: String { st.me.s("id") }
+    private var streakCount: Int { cur.o("streak")?.i("count") ?? 0 }
+    private func streak(_ op: String) {
+        Task { do { _ = try await API.patch("/api/chats/\(id)", ["action": "streak", "op": op]); await st.refresh() } catch { note = error.localizedDescription } }
+    }
     private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var admins: [String] { (cur["admins"] as? [String]) ?? [] }
     private var isChannelReadOnly: Bool { cur.s("type") == "channel" && !admins.isEmpty && !admins.contains(meId) }
@@ -184,6 +189,10 @@ struct ChatView: View {
             if b.j.s("name").lowercased().hasSuffix(".hitp") || b.j.s("url").lowercased().hasSuffix(".hitp") { PluginInstallPage(req: .url(b.j.s("url"))) }
             else { FileViewer(url: b.j.s("url"), name: b.j.s("name")) }
         }
+        .alert("Начать огонёк с \(String((peer?.s("name") ?? "").split(separator: " ").first ?? ""))?", isPresented: $askStreak) {
+            Button("Да") { streak("request"); note = "" }
+            Button("Нет", role: .cancel) {}
+        } message: { Text("Пишите друг другу каждый день и получайте награду") }
         .onChange(of: focus) { f in if f { panel = nil } }
         .onChange(of: text) { _ in typingPing() }
         .task { await watch() }
@@ -212,7 +221,10 @@ struct ChatView: View {
                     ChatAvatar(c: cur, size: 38)
                     VStack(alignment: .leading, spacing: 1) {
                         (peerUser(cur, me: meId).map { MarkedName(u: $0, size: 17, name: cur.s("title")) } ?? MarkedName(cur.s("title"), size: 17)).font(.system(size: 17, weight: .bold)).foregroundColor(Pal.onSurface).lineLimit(1)
-                        Text(subtitle).font(.system(size: 13)).foregroundColor(typing ? Pal.primary : Pal.onVariant).lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text(subtitle).font(.system(size: 13)).foregroundColor(typing ? Pal.primary : Pal.onVariant).lineLimit(1)
+                            if streakCount > 0 { HStack(spacing: 1) { Image(systemName: "flame.fill"); Text("\(streakCount)") }.font(.system(size: 12, weight: .bold)).foregroundColor(Color(hex: "F97316")) }
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -227,6 +239,12 @@ struct ChatView: View {
                 Button { withAnimation { searching.toggle(); if !searching { find = "" } } } label: { Label("Поиск по чату", systemImage: "magnifyingglass") }
                 Button { jumpTop = true; jumpTick += 1 } label: { Label("К началу", systemImage: "arrow.up.to.line") }
                 Button { jumpTop = false; jumpTick += 1 } label: { Label("К последнему", systemImage: "arrow.down.to.line") }
+                if cur.s("type") == "private" && peer != nil && peer?.b("bot") != true && streakCount == 0 && !cur.b("streakOn") {
+                    let from = cur.o("streakReq")?.s("from") ?? ""
+                    Button {
+                        if from.isEmpty { askStreak = true } else { streak(from == meId ? "cancel" : "accept") }
+                    } label: { Label(from == meId ? "Отменить запрос огонька" : (from.isEmpty ? "Начать огонёк" : "Принять огонёк"), systemImage: "flame") }
+                }
                 Menu {
                     ForEach(Array(Self.backgrounds.enumerated()), id: \.offset) { i, b in Button(b.0) { bgIndex = i; UserDefaults.standard.set(i, forKey: "chatbg-" + id) } }
                 } label: { Label("Фон чата", systemImage: "paintbrush") }
@@ -387,6 +405,10 @@ struct ChatView: View {
         VStack(spacing: 0) {
             if let r = reply { banner("Ответ", (r.s("text").isEmpty ? "Вложение" : plainCE(r.s("text"))), "arrowshape.turn.up.left") { reply = nil } }
             if let e = editing { banner("Редактирование", plainCE(e.s("text")), "pencil") { editing = nil; text = "" } }
+            if cur.s("type") == "private", let from = cur.o("streakReq")?.s("from"), !from.isEmpty, streakCount == 0, !cur.b("streakOn") {
+                StreakRequestBar(mine: from == meId, name: String((peer?.s("name") ?? "").split(separator: " ").first ?? "собеседником"),
+                                 onAccept: { streak("accept") }, onDecline: { streak(from == meId ? "cancel" : "decline") })
+            }
             ZStack {
                 composerRow
                     .opacity(lockedRec ? 0 : 1).allowsHitTesting(!lockedRec)
