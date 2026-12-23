@@ -352,8 +352,8 @@ struct ShopPage: View {
     }
     private func chip(_ i: Int, _ t: String, _ icon: String) -> some View {
         Button { tab = i } label: {
-            Label(t, systemImage: icon).font(.system(size: 15, weight: .semibold)).foregroundColor(tab == i ? Pal.onPrimaryContainer : Pal.onVariant)
-                .padding(.horizontal, 14).frame(height: 38).background(tab == i ? Pal.primaryContainer : Pal.container).clipShape(Capsule())
+            Label(t, systemImage: icon).font(.system(size: 13, weight: .semibold)).foregroundColor(tab == i ? Pal.onPrimaryContainer : Pal.onVariant)
+                .padding(.horizontal, 11).frame(height: 30).background(tab == i ? Pal.primaryContainer : Pal.container).clipShape(Capsule())
         }.buttonStyle(.plain)
     }
 }

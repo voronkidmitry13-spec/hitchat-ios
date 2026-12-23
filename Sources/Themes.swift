@@ -161,11 +161,11 @@ extension ThemePage {
                     }
                 }
             }
+            ThemeCssBox()
             VStack(spacing: 10) {
                 Button { Task { toast = await ts.save() ? "Стиль сохранён на аккаунте" : "Не удалось сохранить" } } label: { Text("Сохранить на аккаунт").font(.system(size: 17, weight: .semibold)).foregroundColor(Pal.onPrimary).frame(maxWidth: .infinity).frame(height: 50).background(Pal.primary, in: Capsule()) }
                 Button { publish = true } label: { Text("Опубликовать в магазин").font(.system(size: 16, weight: .semibold)).foregroundColor(Pal.primary).frame(maxWidth: .infinity).frame(height: 48).overlay(Capsule().stroke(Pal.primary, lineWidth: 1.5)) }
                 Button { Task { await ts.clear(); toast = "Стиль сброшен" } } label: { Text("Сбросить всё").foregroundColor(Pal.error) }
-                Text("Свободный CSS (профиль и интерфейс) есть на сайте hitchat.fun, он сохраняется в тот же стиль.").font(.footnote).foregroundColor(Pal.onVariant)
             }.padding(.horizontal, 18).padding(.top, 8)
         }
     }
@@ -194,5 +194,107 @@ extension ThemePage {
                 }
             }
         }.padding(.horizontal, 18).padding(.vertical, 4)
+    }
+}
+
+/// CSS in the app: profile / button rules are turned into the structured style (the same one the sliders edit); the raw text stays on the account
+/// so the website shows the full CSS.
+@MainActor enum NativeCss {
+    private static func m(_ pat: String, _ s: String) -> [String]? {
+        guard let re = try? NSRegularExpression(pattern: pat), let r = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) else { return nil }
+        return (0..<r.numberOfRanges).map { i in Range(r.range(at: i), in: s).map { String(s[$0]) } ?? "" }
+    }
+    private static func has(_ pat: String, _ s: String) -> Bool { m(pat, s) != nil }
+    private static func hex(_ v: String) -> String? {
+        guard let g = m("#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\\b", v) else { return nil }
+        var h = g[1]; if h.count == 3 { h = h.map { "\($0)\($0)" }.joined() }
+        return "#" + h.lowercased()
+    }
+    private static func px(_ v: String) -> Double? { m("(-?[0-9.]+)\\s*(px|%)?", v).flatMap { Double($0[1]) } }
+    private static func target(_ sel: String) -> String? {
+        let s = sel.trimmingCharacters(in: .whitespaces)
+        if has("profile-screen-back|(^|\\s)\\.back\\b", s) { return "btn:back" }
+        if has("profile-screen-edit|(^|\\s)\\.edit\\b", s) { return "btn:edit" }
+        if has("\\.msg\\b|\\.message-btn|data-action=.?message", s) { return "btn:msg" }
+        if has("\\.call\\b|data-action=.?call", s) { return "btn:call" }
+        if has("\\.video\\b|data-action=.?video", s) { return "btn:video" }
+        if has("\\.friend\\b|data-contact-user", s) { return "btn:friend" }
+        if has("\\.avatar", s) { return "avatar" }
+        if has("\\bh1\\b|\\.profile-name|\\.name", s) { return "name" }
+        if has("profile-main-card|profile-verify-note", s) { return "card" }
+        if has("profile-cover|pc-banner", s) { return "cover" }
+        if has("telegram-profile|\\.profile\\b|^body$|^:root$", s) { return "page" }
+        return nil
+    }
+    static func apply(_ css: String) {
+        let ts = ThemeStore.shared
+        let clean = css.replacingOccurrences(of: "/\\*[\\s\\S]*?\\*/", with: "", options: .regularExpression)
+        for rule in clean.components(separatedBy: "}") {
+            guard let i = rule.firstIndex(of: "{") else { continue }
+            let decls: [(String, String)] = rule[rule.index(after: i)...].components(separatedBy: ";").compactMap { d in
+                guard let c = d.firstIndex(of: ":") else { return nil }
+                return (d[..<c].trimmingCharacters(in: .whitespaces).lowercased(), d[d.index(after: c)...].replacingOccurrences(of: "!important", with: "").trimmingCharacters(in: .whitespaces))
+            }
+            for sel in rule[..<i].components(separatedBy: ",") {
+                guard let t = target(sel) else { continue }
+                for (p, v) in decls {
+                    if t.hasPrefix("btn:") {
+                        let k = "buttons.\(t.dropFirst(4))."
+                        switch p {
+                        case "border-radius": if let x = px(v) { ts.set(k + "radius", min(40, max(0, x))) }
+                        case "background", "background-color": if let h = hex(v) { ts.set(k + "color", h) }
+                        case "color": if let h = hex(v) { ts.set(k + "textColor", h) }
+                        case "opacity": if let x = Double(v) { ts.set(k + "opacity", min(1, max(0.1, x))) }
+                        case "display": if v == "none" { ts.set(k + "hidden", true) }
+                        case "transform":
+                            if let g = m("scale\\(([0-9.]+)", v), let x = Double(g[1]) { ts.set(k + "scale", min(2, max(0.5, x))) }
+                            if let g = m("translate\\(\\s*(-?[0-9.]+)(?:px)?\\s*,?\\s*(-?[0-9.]+)?", v) { if let x = Double(g[1]) { ts.set(k + "dx", x) }; if let y = Double(g[2]) { ts.set(k + "dy", y) } }
+                        default: break
+                        }
+                    } else {
+                        switch (t, p) {
+                        case ("avatar", "width"), ("avatar", "height"): if let x = px(v) { ts.set("profile.avatarSize", min(180, max(48, x))) }
+                        case ("name", "font-size"): if let x = px(v) { ts.set("profile.nameSize", min(48, max(16, x))) }
+                        case ("cover", "height"), ("cover", "min-height"): if let x = px(v) { ts.set("profile.coverHeight", min(360, max(120, x))) }
+                        case ("card", "border-radius"): if let x = px(v) { ts.set("profile.cardRadius", min(40, max(0, x))) }
+                        case ("card", "background"), ("card", "background-color"): if let h = hex(v) { ts.set("profile.cardBg", h) }
+                        case ("card", "display"): if v == "none" { ts.hide("username", true) }
+                        case ("page", "background"), ("page", "background-color"): if let h = hex(v) { ts.set("profile.bg", h) }
+                        case ("page", "--primary"): if let h = hex(v) { ts.set("profile.accent", h) }
+                        default: break
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct ThemeCssBox: View {
+    @ObservedObject private var ts = ThemeStore.shared
+    @State private var css = ""
+    @State private var icss = ""
+    @State private var done = false
+    var body: some View {
+        Group {
+            SectionLabel("CSS")
+            SectionCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("CSS профиля и кнопок").font(.system(size: 15, weight: .semibold)).foregroundColor(Pal.onSurface)
+                    TextEditor(text: $css).font(.system(size: 13, design: .monospaced)).frame(minHeight: 130).padding(6).background(Pal.container, in: RoundedRectangle(cornerRadius: 12)).scrollContentBackground(.hidden)
+                        .autocorrectionDisabled().textInputAutocapitalization(.never)
+                        .onChange(of: css) { v in ts.set("profileCss", String(v.prefix(12000)).trimmingCharacters(in: .whitespacesAndNewlines)); done = false }
+                    Button { NativeCss.apply(css); done = true } label: {
+                        Text(done ? "Применено" : "Применить CSS").font(.system(size: 16, weight: .semibold)).foregroundColor(Pal.onPrimary).frame(maxWidth: .infinity).frame(height: 44).background(Pal.primary, in: Capsule())
+                    }
+                    Text("CSS интерфейса (работает на сайте)").font(.system(size: 15, weight: .semibold)).foregroundColor(Pal.onSurface)
+                    TextEditor(text: $icss).font(.system(size: 13, design: .monospaced)).frame(minHeight: 90).padding(6).background(Pal.container, in: RoundedRectangle(cornerRadius: 12)).scrollContentBackground(.hidden)
+                        .autocorrectionDisabled().textInputAutocapitalization(.never)
+                        .onChange(of: icss) { v in ts.set("css", String(v.prefix(20000)).trimmingCharacters(in: .whitespacesAndNewlines)) }
+                    Text("В приложении понимаются: размеры аватара, имени и обложки, скругления, цвета фона и текста, прозрачность, scale/translate, display:none. Остальное (анимации, градиенты) увидят на сайте. Классы: .profile-screen-back, .profile-screen-edit, .msg, .call, .video, .friend, .avatar, h1, .profile-cover, .profile-main-card.").font(.footnote).foregroundColor(Pal.onVariant)
+                }.padding(16)
+            }
+        }
+        .onAppear { css = (ts.get("profileCss") as? String) ?? ""; icss = (ts.get("css") as? String) ?? "" }
     }
 }

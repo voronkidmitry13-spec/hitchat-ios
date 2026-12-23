@@ -76,7 +76,7 @@ struct SettingsView: View {
 
                     SectionLabel("О приложении")
                     SectionCard {
-                        NavRow(icon: "info.circle.fill", color: Color(hex: "00ACC1"), title: "О приложении", subtitle: "Версия 4.01 · iOS") { path.append(.about) }
+                        NavRow(icon: "info.circle.fill", color: Color(hex: "00ACC1"), title: "О приложении", subtitle: "Версия 4.02 · iOS") { path.append(.about) }
                     }
                     Spacer().frame(height: barInset + 20)
                 }
@@ -322,7 +322,7 @@ struct AppearancePage: View {
 struct AboutPage: View {
     @EnvironmentObject var st: Store
     @State private var confirm = false
-    private var appVersion: String { "4.01" }
+    private var appVersion: String { "4.02" }
     private var deviceName: String { var s = utsname(); uname(&s); let m = withUnsafePointer(to: &s.machine) { $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) } }; return UIDevice.current.model + " · " + m }
     private func aboutRow(_ a: String, _ b: String) -> some View {
         HStack { Text(a).foregroundColor(Pal.onVariant); Spacer(); Text(b).fontWeight(.semibold).foregroundColor(Pal.onSurface).multilineTextAlignment(.trailing) }.font(.system(size: 16)).padding(.horizontal, 18).padding(.vertical, 13)
