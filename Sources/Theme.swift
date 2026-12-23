@@ -176,12 +176,6 @@ struct PageHeader: View {
     }
 }
 
-/// Swipe from the left edge goes back everywhere (the system gesture is off while the navigation bar is hidden).
-extension UINavigationController: UIGestureRecognizerDelegate {
-    override open func viewDidLoad() { super.viewDidLoad(); interactivePopGestureRecognizer?.delegate = self }
-    public func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { viewControllers.count > 1 }
-}
-
 /// For full-screen covers (they have no navigation stack to pop): a swipe from the left edge closes the page.
 struct EdgeBack: ViewModifier {
     @Environment(\.dismiss) private var dismiss
