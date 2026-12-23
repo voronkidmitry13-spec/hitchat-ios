@@ -110,6 +110,7 @@ struct ChatView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var info = false
     @State private var forwardMsg: J? = nil
+    @State private var tapMenu: J? = nil
     @State private var typing = false
     @State private var searching = false
     @State private var find = ""
@@ -194,6 +195,7 @@ struct ChatView: View {
             if case .success(let urls) = r { for u in urls { sendFile(u) } }
         }
         .fullScreenCover(isPresented: $info) { NavigationStack { ChatInfoView(chat: cur) }.environmentObject(st) }
+        .sheet(item: Binding(get: { tapMenu.map { Box(j: $0) } }, set: { if $0 == nil { tapMenu = nil } })) { b in tapSheet(b.j) }
         .fullScreenCover(item: Binding(get: { forwardMsg.map { Box(j: $0) } }, set: { if $0 == nil { forwardMsg = nil } })) { b in ForwardSheet(msg: b.j, fromChat: cur) }
         .fullScreenCover(item: $mediaStart) { s in MediaViewer(items: s.items, index: s.index) }
         .fullScreenCover(item: Binding(get: { fileOpen.map { Box(j: $0) } }, set: { if $0 == nil { fileOpen = nil } })) { b in
@@ -352,12 +354,30 @@ struct ChatView: View {
                       onButton: { label, data in botButton(label, data) })
             .swipeToReply { reply = m; editing = nil; focus = true }
             .contextMenu { menu(m, mine) }
+            .onTapGesture { UIImpactFeedbackGenerator(style: .light).impactOccurred(); tapMenu = m }
     }
 
-    @ViewBuilder private func menu(_ m: J, _ mine: Bool) -> some View {
-        Menu {
+    /// A tap on a message opens the same actions as in Telegram: reactions on top, then reply / copy / forward / favourite / edit / delete.
+    private func tapSheet(_ m: J) -> some View {
+        let mine = m.s("from") == meId
+        return VStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(quickReactions, id: \.self) { e in
+                        Button { react(m, e); tapMenu = nil } label: { Text(e).font(.system(size: 30)).frame(width: 48, height: 48).background(Pal.container, in: Circle()) }.buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, 16).padding(.vertical, 14)
+            }
+            List { menu(m, mine, reactions: false) }.listStyle(.insetGrouped).scrollDisabled(true)
+                .simultaneousGesture(TapGesture().onEnded { DispatchQueue.main.async { tapMenu = nil } })
+        }
+        .presentationDetents([.height(mine ? 470 : 420), .large]).presentationDragIndicator(.visible)
+    }
+
+    @ViewBuilder private func menu(_ m: J, _ mine: Bool, reactions: Bool = true) -> some View {
+        if reactions { Menu {
             ForEach(quickReactions, id: \.self) { e in Button(e) { react(m, e) } }
-        } label: { Label("Реакция", systemImage: "face.smiling") }
+        } label: { Label("Реакция", systemImage: "face.smiling") } }
         Button { reply = m; editing = nil; focus = true } label: { Label("Ответить", systemImage: "arrowshape.turn.up.left") }
         if !m.s("text").isEmpty { Button { UIPasteboard.general.string = m.s("text") } label: { Label("Копировать", systemImage: "doc.on.doc") } }
         Button { forwardMsg = m } label: { Label("Переслать", systemImage: "arrowshape.turn.up.right") }
@@ -633,6 +653,33 @@ func dayLabel(_ iso: String) -> String {
 
 // MARK: - message bubble
 
+/// The bubble hugs its content: width = the widest child (text wraps at the offered width), the time row sits at the trailing edge
+/// and never stretches the cloud (no empty gaps next to short messages).
+struct BubbleLayout: Layout {
+    var spacing: CGFloat = 5
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let free = ProposedViewSize(width: proposal.width, height: nil)
+        var w: CGFloat = 0, h: CGFloat = 0
+        for (i, s) in subviews.enumerated() {
+            let z = i == subviews.count - 1 ? s.sizeThatFits(.unspecified) : s.sizeThatFits(free)
+            w = max(w, z.width); h += z.height + (i > 0 ? spacing : 0)
+        }
+        if let pw = proposal.width { w = min(w, pw) }
+        return CGSize(width: w, height: h)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (i, s) in subviews.enumerated() {
+            let last = i == subviews.count - 1
+            let z = last ? s.sizeThatFits(.unspecified) : s.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+            let x = last ? bounds.maxX - z.width : bounds.minX
+            s.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: z.width, height: z.height))
+            y += z.height + spacing
+        }
+    }
+}
+
 struct Bubble: View {
     let m: J
     let mine: Bool
@@ -710,7 +757,7 @@ struct Bubble: View {
     private var regularBody: some View {
         HStack(alignment: .bottom) {
             if mine { Spacer(minLength: 56) }
-            VStack(alignment: .leading, spacing: 5) {
+            BubbleLayout {
                 if let f = m["fwd"] as? J { Label("Переслано от " + (f.s("name").isEmpty ? "пользователя" : f.s("name")), systemImage: "arrowshape.turn.up.right").font(.system(size: 13, weight: .semibold)).foregroundColor(sub) }
                 if let rid = m["replyTo"] as? String, let r = all.first(where: { $0.s("id") == rid }) { quote(r) }
                 if let c = m["call"] as? J { callCard(c) }
@@ -722,7 +769,6 @@ struct Bubble: View {
                 botButtons
                 reactions
                 HStack(spacing: 4) {
-                    Spacer(minLength: 0)
                     if m.b("edited") { Text("изменено").font(.system(size: 11)) }
                     Text(clock(m.s("createdAt"))).font(.system(size: 12))
                     if mine { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)) }

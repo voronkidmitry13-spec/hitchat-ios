@@ -124,7 +124,7 @@ struct ChatInfoView: View {
             }.padding(.horizontal, 10).padding(.top, 6)
         }
         .background(PageBackground())
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar).edgeBack()
         .onAppear { title = chat.s("title"); about = chat.s("about") }
         .fullScreenCover(isPresented: $addSheet) { AddMembersSheet(chatId: id, existing: Set(members.map { $0.s("id") })) }
         .fullScreenCover(item: Binding(get: { profile.map { Box(j: $0) } }, set: { if $0 == nil { profile = nil } })) { b in NavigationStack { UserProfileView(user: b.j) }.environmentObject(st) }

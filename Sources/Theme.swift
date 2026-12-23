@@ -165,13 +165,33 @@ struct PageHeader: View {
     let title: String
     var back: (() -> Void)?
     var body: some View {
-        HStack(spacing: 10) {
-            if let b = back { RoundIconButton(icon: "arrow.left", size: 46, action: b).accessibilityIdentifier("back") }
-            Text(title).font(.system(size: 22, weight: .bold)).foregroundColor(Pal.onSurface)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).frame(height: 46)
-        }.padding(.horizontal, 14).padding(.vertical, 6)
+        ZStack {
+            Text(title).font(.system(size: 20, weight: .bold)).foregroundColor(Pal.onSurface).lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 64)
+            HStack {
+                if let b = back { RoundIconButton(icon: "arrow.left", size: 44, action: b).accessibilityIdentifier("back") }
+                Spacer()
+            }
+        }.frame(height: 46).padding(.horizontal, 14).padding(.vertical, 6)
     }
 }
+
+/// Swipe from the left edge goes back everywhere (the system gesture is off while the navigation bar is hidden).
+extension UINavigationController: UIGestureRecognizerDelegate {
+    override open func viewDidLoad() { super.viewDidLoad(); interactivePopGestureRecognizer?.delegate = self }
+    public func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { viewControllers.count > 1 }
+}
+
+/// For full-screen covers (they have no navigation stack to pop): a swipe from the left edge closes the page.
+struct EdgeBack: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    func body(content: Content) -> some View {
+        content.simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { v in
+            if v.startLocation.x < 28 && v.translation.width > 90 && abs(v.translation.height) < 80 { dismiss() }
+        })
+    }
+}
+extension View { func edgeBack() -> some View { modifier(EdgeBack()) } }
 
 struct BounceStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

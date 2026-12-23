@@ -41,7 +41,7 @@ struct AppPage<Content: View>: View {
             }
         }
         .background(PageBackground())
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar).edgeBack()
     }
 }
 

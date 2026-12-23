@@ -12,7 +12,7 @@ struct SettingsView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 8) {
-                    HStack { Text("Настройки").font(.system(size: 38, weight: .bold)).foregroundColor(Pal.onSurface); Spacer() }
+                    HStack { Spacer(); Text("Настройки").font(.system(size: 32, weight: .bold)).foregroundColor(Pal.onSurface); Spacer() }
                         .padding(.horizontal, 22).padding(.top, 10).padding(.bottom, 6)
 
                     Button { path.append(.profile) } label: {
@@ -35,28 +35,36 @@ struct SettingsView: View {
                         NavRow(icon: "music.note", color: Color(hex: "E5457A"), title: "Музыка", subtitle: "Внешний вид плеера") { path.append(.music) }
                     }
 
-                    SectionLabel("Внешний вид и чаты")
+                    SectionLabel("Чаты")
                     SectionCard {
-                        NavRow(icon: "paintpalette.fill", color: Color(hex: "6D4FE0"), title: "Оформление", subtitle: "Тема и цвет приложения") { path.append(.appearance) }
-                        NavRow(icon: "paintbrush.fill", color: Color(hex: "E0245E"), title: "Стили", subtitle: "Профиль и кнопки, магазин стилей") { path.append(.themes) }
-                        NavRow(icon: "folder.fill", color: Color(hex: "16A9A1"), title: "Папки", subtitle: "Свои вкладки, чаты в папках") { path.append(.folders) }
-                        NavRow(icon: "face.smiling.fill", color: Color(hex: "E5457A"), title: "Стикеры и эмодзи", subtitle: "Наборы, свои стикеры, звуки") { path.append(.stickers) }
-                        NavRow(icon: "bag.fill", color: Color(hex: "F59A23"), title: "Магазин", subtitle: "Плагины и баннеры для профиля") { path.append(.shop) }
-                        NavRow(icon: "puzzlepiece.extension.fill", color: Color(hex: "16A9A1"), title: "Плагины", subtitle: "Команды и фильтры текста") { path.append(.plugins) }
-                        NavRow(icon: "cpu", color: Color(hex: "7E57C2"), title: "Боты", subtitle: "Bot Studio, API-ключи, мини-приложения") { path.append(.bots) }
-                        NavRow(icon: "globe", color: Color(hex: "2F8CF0"), title: "Язык", subtitle: "Интерфейс приложения") { path.append(.language) }
                         NavRow(icon: "bubble.left.fill", color: Color(hex: "22B573"), title: "Чаты", subtitle: "Отправка по Enter, размер текста") { path.append(.chats) }
                         NavRow(icon: "bell.fill", color: Color(hex: "F58A2B"), title: "Уведомления", subtitle: "Звук и текст сообщений") { path.append(.notifications) }
-                        NavRow(icon: "network", color: Color(hex: "16A9A1"), title: "Прокси", subtitle: ProxyCfg.shared.active ? "Включён" : "Выключен") { path.append(.proxy) }
+                        NavRow(icon: "folder.fill", color: Color(hex: "16A9A1"), title: "Папки", subtitle: "Свои вкладки, чаты в папках") { path.append(.folders) }
+                        NavRow(icon: "face.smiling.fill", color: Color(hex: "E5457A"), title: "Стикеры и эмодзи", subtitle: "Наборы, свои стикеры, звуки") { path.append(.stickers) }
                         NavRow(icon: "externaldrive.fill", color: Color(hex: "5C6BC0"), title: "Данные и память", subtitle: "Автозагрузка медиа, экономия трафика") { path.append(.data) }
                     }
 
-                    SectionLabel("Приватность и безопасность")
+                    SectionLabel("Внешний вид")
+                    SectionCard {
+                        NavRow(icon: "paintpalette.fill", color: Color(hex: "6D4FE0"), title: "Оформление", subtitle: "Тема и цвет приложения") { path.append(.appearance) }
+                        NavRow(icon: "paintbrush.fill", color: Color(hex: "E0245E"), title: "Стили", subtitle: "Профиль и кнопки, магазин стилей") { path.append(.themes) }
+                        NavRow(icon: "globe", color: Color(hex: "2F8CF0"), title: "Язык", subtitle: "Интерфейс приложения") { path.append(.language) }
+                    }
+
+                    SectionLabel("Магазин и расширения")
+                    SectionCard {
+                        NavRow(icon: "bag.fill", color: Color(hex: "F59A23"), title: "Магазин", subtitle: "Плагины и баннеры для профиля") { path.append(.shop) }
+                        NavRow(icon: "puzzlepiece.extension.fill", color: Color(hex: "16A9A1"), title: "Плагины", subtitle: "Команды и фильтры текста") { path.append(.plugins) }
+                        NavRow(icon: "cpu", color: Color(hex: "7E57C2"), title: "Боты", subtitle: "Bot Studio, API-ключи, мини-приложения") { path.append(.bots) }
+                    }
+
+                    SectionLabel("Безопасность и сеть")
                     SectionCard {
                         NavRow(icon: "lock.fill", color: Color(hex: "2F8CF0"), title: "Конфиденциальность", subtitle: "Кто видит вас и пишет вам") { path.append(.privacy) }
                         NavRow(icon: "key.fill", color: Color(hex: "F59A23"), title: "Способы входа", subtitle: "Google, Яндекс, почта") { path.append(.login) }
                         NavRow(icon: "iphone.and.arrow.forward", color: Color(hex: "16A9A1"), title: "Устройства и сеансы", subtitle: "Завершение чужих сеансов") { path.append(.devices) }
                         NavRow(icon: "person.crop.circle.badge.plus", color: Color(hex: "7E57C2"), title: "Аккаунты", subtitle: "Смена и удаление аккаунта") { path.append(.accounts) }
+                        NavRow(icon: "network", color: Color(hex: "16A9A1"), title: "Прокси", subtitle: ProxyCfg.shared.active ? "Включён" : "Выключен") { path.append(.proxy) }
                     }
 
                     if st.me.s("role") == "admin" {
@@ -73,8 +81,10 @@ struct SettingsView: View {
                     Spacer().frame(height: barInset + 20)
                 }
                 .background(alignment: .top) {
-                    BannerView(banner: st.me.s("banner"), accent: Color(hex: st.me.s("color").isEmpty ? "6D4FE0" : st.me.s("color")), height: 270, pageBg: AnyView(PageBackground()))
-                        .frame(height: 270).ignoresSafeArea(edges: .top)
+                    if !st.me.s("banner").isEmpty {
+                        BannerView(banner: st.me.s("banner"), accent: Color(hex: st.me.s("color").isEmpty ? "6D4FE0" : st.me.s("color")), height: 270, pageBg: AnyView(PageBackground()))
+                            .frame(height: 270).ignoresSafeArea(edges: .top)
+                    }
                 }
             }
             .background(PageBackground())

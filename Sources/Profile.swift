@@ -53,7 +53,7 @@ struct ProfileScreen: View {
         }
         .ignoresSafeArea(edges: .top)
         .background(profileBackground)
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar).edgeBack()
         .fullScreenCover(item: $sheet) { s in sheetView(s) }
         .fullScreenCover(item: $storyStart) { v in StoryViewer(groups: myGroups, startGroup: v.group) }
         .fullScreenCover(item: Binding(get: { shown.map { StrBox(id: $0) } }, set: { if $0 == nil { shown = nil } })) { b in

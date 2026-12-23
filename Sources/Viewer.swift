@@ -20,25 +20,48 @@ struct MediaViewer: View {
     let items: [MediaItem]
     @State var index: Int
     @State private var drag: CGFloat = 0
+    @State private var hdrag: CGFloat = 0
+    @State private var zoomed = false
     @State private var chrome = true
     @State private var note = ""
 
     var body: some View {
         ZStack {
             Color.black.opacity(1 - Double(min(1, abs(drag) / 400))).ignoresSafeArea()
-            TabView(selection: $index) {
-                ForEach(Array(items.enumerated()), id: \.offset) { i, it in
-                    Group {
-                        if it.video { VideoPage(url: it.url, active: i == index) }
-                        else { ZoomableImage(url: it.url) }
-                    }.tag(i)
+            GeometryReader { geo in
+                HStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { i, it in
+                        Group {
+                            if abs(i - index) > 1 { Color.clear }
+                            else if it.video { VideoPage(url: it.url, active: i == index) }
+                            else { ZoomableImage(url: it.url, zoomed: i == index ? $zoomed : .constant(false)) }
+                        }.frame(width: geo.size.width, height: geo.size.height).clipped()
+                    }
                 }
+                .offset(x: -CGFloat(index) * geo.size.width + hdrag)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 10)
+                    .onChanged { v in
+                        if abs(v.translation.width) > abs(v.translation.height) {
+                            var d = v.translation.width
+                            if (index == 0 && d > 0) || (index == items.count - 1 && d < 0) { d /= 3 }
+                            hdrag = d
+                        } else if abs(hdrag) < 1 { drag = v.translation.height }
+                    }
+                    .onEnded { v in
+                        let w = geo.size.width
+                        if abs(v.translation.height) > 140 && abs(v.translation.height) > abs(v.translation.width) * 1.6 { dismiss(); return }
+                        withAnimation(.interactiveSpring(response: 0.3, dampingFraction: 0.85)) {
+                            let p = v.predictedEndTranslation.width
+                            if (v.translation.width < -w * 0.18 || p < -w * 0.4) && index < items.count - 1 { index += 1 }
+                            else if (v.translation.width > w * 0.18 || p > w * 0.4) && index > 0 { index -= 1 }
+                            hdrag = 0; drag = 0
+                        }
+                    }, including: zoomed ? .subviews : .all)
             }
-            .tabViewStyle(.page(indexDisplayMode: .never)).ignoresSafeArea()
+            .ignoresSafeArea()
             .offset(y: drag)
             .simultaneousGesture(TapGesture().onEnded { withAnimation { chrome.toggle() } })
-            .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { v in if abs(v.translation.height) > abs(v.translation.width) * 1.6 { drag = v.translation.height } }
-                .onEnded { v in if abs(v.translation.height) > 140 && abs(v.translation.height) > abs(v.translation.width) * 1.6 { dismiss() } else { withAnimation { drag = 0 } } })
 
             if chrome {
                 VStack {
@@ -82,6 +105,7 @@ struct MediaViewer: View {
 
 struct ZoomableImage: View {
     let url: String
+    @Binding var zoomed: Bool
     @State private var scale: CGFloat = 1
     @State private var base: CGFloat = 1
     @State private var offset: CGSize = .zero
@@ -89,9 +113,9 @@ struct ZoomableImage: View {
     var body: some View {
         CImage(url: API.url(url)) { i in i.resizable().scaledToFit() } placeholder: { ProgressView().tint(.white) }
             .scaleEffect(scale).offset(offset)
-            .gesture(MagnificationGesture().onChanged { scale = max(1, base * $0) }.onEnded { _ in base = scale; if scale <= 1 { withAnimation { offset = .zero; lastOffset = .zero } } })
+            .gesture(MagnificationGesture().onChanged { scale = max(1, base * $0); zoomed = scale > 1.02 }.onEnded { _ in base = scale; zoomed = scale > 1.02; if scale <= 1 { withAnimation { offset = .zero; lastOffset = .zero } } })
             .simultaneousGesture(DragGesture().onChanged { v in if scale > 1 { offset = CGSize(width: lastOffset.width + v.translation.width, height: lastOffset.height + v.translation.height) } }.onEnded { _ in lastOffset = offset })
-            .onTapGesture(count: 2) { withAnimation(.spring()) { if scale > 1 { scale = 1; base = 1; offset = .zero; lastOffset = .zero } else { scale = 2.5; base = 2.5 } } }
+            .onTapGesture(count: 2) { withAnimation(.spring()) { if scale > 1 { scale = 1; base = 1; offset = .zero; lastOffset = .zero; zoomed = false } else { scale = 2.5; base = 2.5; zoomed = true } } }
     }
 }
 
@@ -159,7 +183,7 @@ struct MediaCarousel: View {
     }
 
     private func cell(_ it: MediaItem, _ i: Int) -> some View {
-        Button { start = MediaStart(items: items, index: i) } label: {
+        Group {
             ZStack {
                 if it.video {
                     VideoThumb(url: it.url).frame(maxWidth: .infinity).frame(height: items.count > 1 ? 320 : 260)
@@ -169,7 +193,7 @@ struct MediaCarousel: View {
                         .frame(maxWidth: .infinity).frame(height: items.count > 1 ? 320 : nil).frame(maxHeight: 420).clipped()
                 }
             }
-        }.buttonStyle(.plain)
+        }.contentShape(Rectangle()).onTapGesture { start = MediaStart(items: items, index: i) }
     }
 }
 
