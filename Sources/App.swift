@@ -154,13 +154,14 @@ struct RootView: View {
     @AppStorage("pref.accent") private var accent = -1.0
     @AppStorage("pref.lang") private var lang = "system"
     @State private var signing = false
+    @State private var welcomed = false
     var body: some View {
         Group {
             switch st.loggedIn {
             case .none:
                 Pal.surface.ignoresSafeArea()
             case .some(false):
-                LoginView()
+                if welcomed { LoginView().transition(.opacity) } else { WelcomeScreen { withAnimation(.easeInOut(duration: 0.35)) { welcomed = true } }.transition(.opacity) }
             case .some(true):
                 if (st.me.b("needsUsername") || st.me.s("username").isEmpty) && !st.me.isEmpty || signing {
                     SignupFlow { signing = false }.onAppear { signing = true }

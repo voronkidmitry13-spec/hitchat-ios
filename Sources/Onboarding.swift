@@ -139,18 +139,19 @@ struct GreetingScreen: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(hex: "5B4BD6"), Color(hex: "4F7CF0"), Color(hex: "2BB8E8")], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
+            PageBackground()
+            RadialGradient(colors: [Pal.primary.opacity(0.30), .clear], center: .init(x: 0.5, y: 0.38), startRadius: 0, endRadius: 420).ignoresSafeArea()
             VStack(spacing: 8) {
                 ZStack(alignment: .bottomTrailing) {
                     AvatarView(url: st.me.s("avatar"), initials: initialsOf(name), color: st.me.s("color"), size: 118)
-                        .padding(4).background(Color.white.opacity(0.2), in: Circle()).overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 3))
+                        .padding(4).background(Pal.primaryContainer, in: Circle()).overlay(Circle().stroke(Pal.primary, lineWidth: 3)).shadow(color: .black.opacity(0.15), radius: 12, y: 6)
                     Image(systemName: "checkmark").font(.system(size: 20, weight: .bold)).foregroundColor(.white).frame(width: 40, height: 40).background(Color(hex: "22C55E")).clipShape(Circle())
                 }
                 .scaleEffect(a ? 1 : 0.3).opacity(a ? 1 : 0).padding(.bottom, 14)
-                Text("Добро пожаловать,").font(.system(size: 22, weight: .semibold)).foregroundColor(.white).opacity(t1 ? 1 : 0).offset(y: t1 ? 0 : 30)
-                Text(name).font(.system(size: 44, weight: .black)).foregroundColor(.white).multilineTextAlignment(.center).minimumScaleFactor(0.5).lineLimit(2)
+                Text("Добро пожаловать,").font(.system(size: 22, weight: .semibold)).foregroundColor(Pal.onSurface).opacity(t1 ? 1 : 0).offset(y: t1 ? 0 : 30)
+                Text(name).font(.system(size: 44, weight: .black)).foregroundColor(Pal.primary).multilineTextAlignment(.center).minimumScaleFactor(0.5).lineLimit(2)
                     .scaleEffect(t2 ? 1 : 0.6).opacity(t2 ? 1 : 0)
-                Text("Всё готово. Приятного общения!").font(.system(size: 17)).foregroundColor(.white.opacity(0.9)).opacity(t3 ? 1 : 0).offset(y: t3 ? 0 : 24).padding(.top, 4)
+                Text("Всё готово. Приятного общения!").font(.system(size: 17)).foregroundColor(Pal.onVariant).opacity(t3 ? 1 : 0).offset(y: t3 ? 0 : 24).padding(.top, 4)
             }.padding(24)
         }
         .onAppear {

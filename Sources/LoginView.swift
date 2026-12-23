@@ -88,7 +88,7 @@ struct LoginView: View {
             .padding(.horizontal, 24).padding(.bottom, 30)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Pal.surface.ignoresSafeArea())
+        .background(ZStack { Pal.surface; RadialGradient(colors: [Pal.primary.opacity(0.14), .clear], center: .init(x: 0.5, y: 0.2), startRadius: 0, endRadius: 420) }.ignoresSafeArea())
         .onReceive(tick) { _ in if wait > 0 { wait -= 1 } }
         .task { if let c = try? await API.get("/api/config") { yandex = c.b("yandex") } }
     }
