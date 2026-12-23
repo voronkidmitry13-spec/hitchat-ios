@@ -149,7 +149,7 @@ struct GreetingScreen: View {
                 }
                 .scaleEffect(a ? 1 : 0.3).opacity(a ? 1 : 0).padding(.bottom, 14)
                 Text("Добро пожаловать,").font(.system(size: 22, weight: .semibold)).foregroundColor(Pal.onSurface).opacity(t1 ? 1 : 0).offset(y: t1 ? 0 : 30)
-                Text(name).font(.system(size: 44, weight: .black)).foregroundColor(Pal.primary).multilineTextAlignment(.center).minimumScaleFactor(0.5).lineLimit(2)
+                Text(name).font(.system(size: 44, weight: .black)).foregroundColor(Pal.primary).multilineTextAlignment(.center).minimumScaleFactor(0.4).lineLimit(4).fixedSize(horizontal: false, vertical: true)
                     .scaleEffect(t2 ? 1 : 0.6).opacity(t2 ? 1 : 0)
                 Text("Всё готово. Приятного общения!").font(.system(size: 17)).foregroundColor(Pal.onVariant).opacity(t3 ? 1 : 0).offset(y: t3 ? 0 : 24).padding(.top, 4)
             }.padding(24)
