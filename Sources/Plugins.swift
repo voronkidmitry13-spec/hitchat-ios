@@ -336,16 +336,19 @@ struct PluginStorePage: View {
 // MARK: - store (plugins and banners)
 
 struct ShopPage: View {
-    @State private var tab = 0
+    var startTab = 0
+    @State private var tab = -1
     var body: some View {
         SubPage(title: "Магазин") {
             HStack(spacing: 8) {
                 chip(0, "Плагины", "puzzlepiece.extension.fill")
                 chip(1, "Баннеры", "photo.fill")
+                chip(2, "Стили", "paintbrush.fill")
                 Spacer()
             }.padding(.horizontal, 16)
-            if tab == 0 { PluginStorePage() } else { BannerShopBody() }
+            if tab == 0 { PluginStorePage() } else if tab == 1 { BannerShopBody() } else if tab == 2 { ThemeShopBody() }
         }
+        .onAppear { if tab < 0 { tab = startTab } }
     }
     private func chip(_ i: Int, _ t: String, _ icon: String) -> some View {
         Button { tab = i } label: {

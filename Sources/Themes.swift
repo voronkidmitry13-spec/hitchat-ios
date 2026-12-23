@@ -63,8 +63,6 @@ private let swatchList = ["#6d4fe0", "#e0245e", "#e0644f", "#f2994a", "#27ae60",
 struct ThemePage: View {
     @EnvironmentObject var st: Store
     @ObservedObject private var ts = ThemeStore.shared
-    @State private var tab = 0
-    @State private var store: [J]? = nil
     @State private var toast = ""
     @State private var publish = false
     @State private var title = ""
@@ -74,12 +72,14 @@ struct ThemePage: View {
 
     var body: some View {
         SubPage(title: "Стили") {
-            Picker("", selection: $tab) { Text("Редактор").tag(0); Text("Магазин").tag(1) }.pickerStyle(.segmented).padding(.horizontal, 18)
-            if tab == 1 { shop } else { editor }
+            NavigationLink { ShopPage(startTab: 2) } label: {
+                Label("Магазин стилей", systemImage: "bag.fill").font(.system(size: 16, weight: .semibold)).foregroundColor(Pal.primary)
+                    .frame(maxWidth: .infinity).frame(height: 46).overlay(Capsule().stroke(Pal.primary, lineWidth: 1.5))
+            }.padding(.horizontal, 18)
+            editor
             if !toast.isEmpty { Text(toast).font(.footnote).foregroundColor(Pal.onVariant) }
         }
         .task { await ts.loadMine() }
-        .task(id: tab) { if tab == 1 { store = ((try? await API.get("/api/themes"))?.a("themes")) ?? [] } }
         .alert("Название стиля", isPresented: $publish) {
             TextField("Название", text: $title)
             Button("Опубликовать") { Task { let ok = (try? await API.post("/api/themes/publish", ["title": title, "theme": ts.mine])) != nil; toast = ok ? "Стиль опубликован в магазине" : "Не получилось опубликовать"; title = "" } }
@@ -87,8 +87,17 @@ struct ThemePage: View {
         }
     }
 
-    private var shop: some View {
+    private var editor: some View { editorBody }
+}
+
+/// The «Стили» chip of the main shop (Настройки -> Магазин): everybody's published styles.
+struct ThemeShopBody: View {
+    @ObservedObject private var ts = ThemeStore.shared
+    @State private var store: [J]? = nil
+    @State private var toast = ""
+    var body: some View {
         Group {
+            if !toast.isEmpty { Text(toast).font(.footnote).foregroundColor(Pal.onVariant) }
             if let l = store {
                 if l.isEmpty { Text("Пока пусто. Опубликуйте первый стиль из редактора.").foregroundColor(Pal.onVariant).padding(20) }
                 ForEach(l.map(Box.init)) { b in
@@ -104,10 +113,12 @@ struct ThemePage: View {
                     }
                 }
             } else { ProgressView().padding(30) }
-        }
+        }.task { store = ((try? await API.get("/api/themes"))?.a("themes")) ?? [] }
     }
+}
 
-    private var editor: some View {
+extension ThemePage {
+    @ViewBuilder var editorBody: some View {
         Group {
             if !ts.from.isEmpty { Text("Стиль из магазина: \(ts.from). Любая правка делает его вашим.").font(.footnote).foregroundColor(Pal.onVariant).padding(.horizontal, 20) }
             SectionLabel("Цвет приложения")
