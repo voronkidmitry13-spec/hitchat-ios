@@ -20,7 +20,7 @@ final class ImageCache {
         let t: Task<UIImage?, Never> = lock.withLock {
             if let e = inflight[u] { return e }
             let n = Task.detached(priority: .userInitiated) { () -> UIImage? in
-                guard let (d, _) = try? await URLSession.shared.data(from: u), let i = UIImage(data: d) else { return nil }
+                guard let (d, _) = try? await API.session.data(from: u), let i = UIImage(data: d) else { return nil }
                 return i.preparingForDisplay() ?? i
             }
             inflight[u] = n

@@ -67,7 +67,7 @@ struct MediaViewer: View {
         guard let u = API.url(it.url) else { return }
         Task {
             do {
-                let (tmp, _) = try await URLSession.shared.download(from: u)
+                let (tmp, _) = try await API.session.download(from: u)
                 let dest = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + (u.pathExtension.isEmpty ? (it.video ? "mp4" : "jpg") : u.pathExtension))
                 try? FileManager.default.removeItem(at: dest); try FileManager.default.moveItem(at: tmp, to: dest)
                 try await PHPhotoLibrary.shared().performChanges {
@@ -182,7 +182,7 @@ struct FileViewer: View {
         .task {
             guard let u = API.url(url) else { failed = true; return }
             do {
-                let (tmp, _) = try await URLSession.shared.download(from: u)
+                let (tmp, _) = try await API.session.download(from: u)
                 let dest = FileManager.default.temporaryDirectory.appendingPathComponent(name.isEmpty ? u.lastPathComponent : name)
                 try? FileManager.default.removeItem(at: dest)
                 try FileManager.default.moveItem(at: tmp, to: dest)

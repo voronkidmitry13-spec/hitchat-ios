@@ -141,7 +141,7 @@ final class CECache {
     func image(_ id: String, done: @escaping () -> Void) -> UIImage? {
         if let i = images[id] { return i }
         guard let s = urls[id], let u = API.url(s) else { return nil }
-        URLSession.shared.dataTask(with: u) { d, _, _ in
+        API.session.dataTask(with: u) { d, _, _ in
             if let d = d, let i = UIImage(data: d) { DispatchQueue.main.async { self.images[id] = i; done() } }
         }.resume()
         return nil

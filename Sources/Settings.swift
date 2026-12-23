@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-enum SPage: Hashable { case stickers, bots, shop, plugins, admin, language, login, folders, profile, wallet, coins, mining, music, appearance, about, notifications, privacy, chats, data, devices, accounts }
+enum SPage: Hashable { case stickers, bots, shop, plugins, admin, language, login, folders, profile, wallet, coins, mining, music, appearance, about, notifications, privacy, chats, data, devices, accounts, proxy }
 
 struct SettingsView: View {
     @EnvironmentObject var st: Store
@@ -46,6 +46,7 @@ struct SettingsView: View {
                         NavRow(icon: "globe", color: Color(hex: "2F8CF0"), title: "Язык", subtitle: "Интерфейс приложения") { path.append(.language) }
                         NavRow(icon: "bubble.left.fill", color: Color(hex: "22B573"), title: "Чаты", subtitle: "Отправка по Enter, размер текста") { path.append(.chats) }
                         NavRow(icon: "bell.fill", color: Color(hex: "F58A2B"), title: "Уведомления", subtitle: "Звук и текст сообщений") { path.append(.notifications) }
+                        NavRow(icon: "network", color: Color(hex: "16A9A1"), title: "Прокси", subtitle: ProxyCfg.shared.active ? "Включён" : "Выключен") { path.append(.proxy) }
                         NavRow(icon: "externaldrive.fill", color: Color(hex: "5C6BC0"), title: "Данные и память", subtitle: "Автозагрузка медиа, экономия трафика") { path.append(.data) }
                     }
 
@@ -69,6 +70,10 @@ struct SettingsView: View {
                         NavRow(icon: "info.circle.fill", color: Color(hex: "00ACC1"), title: "О приложении", subtitle: "hitchat для iOS · 1.1") { path.append(.about) }
                     }
                     Spacer().frame(height: barInset + 20)
+                }
+                .background(alignment: .top) {
+                    BannerView(banner: st.me.s("banner"), accent: Color(hex: st.me.s("color").isEmpty ? "6D4FE0" : st.me.s("color")), height: 270, pageBg: AnyView(PageBackground()))
+                        .frame(height: 270).ignoresSafeArea(edges: .top)
                 }
             }
             .background(PageBackground())
@@ -95,6 +100,7 @@ struct SettingsView: View {
                 case .music: MusicSettingsPage()
                 case .appearance: AppearancePage()
                 case .about: AboutPage()
+                case .proxy: ProxyPage()
                 }
             }
             .toolbar(.hidden, for: .navigationBar)

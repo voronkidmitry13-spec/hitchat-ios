@@ -12,6 +12,7 @@ struct ChatsView: View {
     @State private var confirm: (String, String)? = nil
     @State private var didHide = false
     @State private var storiesOpen = false
+    @ObservedObject private var px = ProxyCfg.shared
     @State private var newStory = false
 
     private var customFolders: [J] { st.folders.filter { $0.s("id").hasPrefix("f_") && !$0.b("hidden") } }
@@ -89,10 +90,12 @@ struct ChatsView: View {
         let others = groupStories(st.stories, me: me).filter { $0.id != me }
         let mine = groupStories(st.stories, me: me).filter { $0.id == me }
         let pool = Array((others.filter { !$0.allViewed } + others.filter { $0.allViewed } + mine).prefix(3))
+        let status: String? = (px.active && (px.state == "connecting" || st.offline)) ? "Подключение прокси…" : st.offline ? "Соединение…" : st.refreshing ? "Обновление…" : nil
         return HStack(spacing: 10) {
             LogoView(size: 50).padding(.leading, 2)
+            if storiesOpen || status != nil || pool.isEmpty { Text(status ?? "hitchat").font(.system(size: 20, weight: .bold)).foregroundColor(Pal.onSurface).lineLimit(1).minimumScaleFactor(0.7) }
             Spacer(minLength: 4)
-            if st.offline {
+            if status != nil {
                 ProgressView().padding(.horizontal, 6)
             } else if !storiesOpen && !pool.isEmpty {
                 Button { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { storiesOpen = true } } label: {
@@ -123,6 +126,11 @@ struct ChatsView: View {
                     .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
             }.accessibilityIdentifier("fab")
         }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+        .background(alignment: .top) {
+            Rectangle().fill(.thinMaterial)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .ignoresSafeArea(edges: .top)
+        }
     }
 
     private var searchField: some View {

@@ -28,6 +28,8 @@ struct Box: Identifiable {
 
 enum API {
     static let base = URL(string: "https://hitchat.fun")!
+    /// every request goes through this session, so the proxy settings apply to the whole app
+    static var session = URLSession(configuration: ProxyCfg.shared.configuration())
 
     struct Err: LocalizedError {
         let msg: String
@@ -54,7 +56,7 @@ enum API {
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         r.timeoutInterval = 30
-        let (d, resp) = try await URLSession.shared.data(for: r)
+        let (d, resp) = try await session.data(for: r)
         let j = (try? JSONSerialization.jsonObject(with: d)) as? J ?? [:]
         if let h = resp as? HTTPURLResponse, !(200..<300).contains(h.statusCode) {
             throw Err(msg: j.s("error").isEmpty ? "Ошибка \(h.statusCode)" : j.s("error"), status: h.statusCode)

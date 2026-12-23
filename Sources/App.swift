@@ -37,12 +37,14 @@ final class Store: ObservableObject {
     @Published var openChatId: String? = nil   // set to open a chat from anywhere (the chats list picks it up)
     @Published var stories: [J] = []
     @Published var folders: [J] = []
+    @Published var refreshing = false   // a slow refresh is running: the title says "Обновление…"
     @Published var depth = 0   // number of pushed screens: the bottom bar hides while it is above zero
     static let demo = ProcessInfo.processInfo.arguments.contains("-demo")
     private var poll: Task<Void, Never>?
 
     func boot() async {
         if Store.demo { Demo.load(self); return }
+        loadCache()   // opens at once from the saved copy, no loading screen
         await refresh()
         if loggedIn == true { start(); await loadStories() }
     }
@@ -63,8 +65,26 @@ final class Store: ObservableObject {
 
     func stop() { poll?.cancel() }
 
+    private var cacheURL: URL? { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("state-cache.json") }
+    private var lastSave = Date.distantPast
+    private func loadCache() {
+        guard loggedIn == nil, let u = cacheURL, let data = try? Data(contentsOf: u), let d = (try? JSONSerialization.jsonObject(with: data)) as? J,
+              let m = d.o("currentUser"), !m.isEmpty else { return }
+        me = m; chats = d.a("chats"); contacts = d.a("contacts"); folders = d.a("folders")
+        loggedIn = true; refreshing = true
+    }
+    private func saveCache(_ d: J) {
+        guard Date().timeIntervalSince(lastSave) > 20, let u = cacheURL else { return }
+        lastSave = Date()
+        var slim: J = [:]
+        for k in ["currentUser", "chats", "contacts", "folders"] { slim[k] = d[k] }
+        if let data = try? JSONSerialization.data(withJSONObject: slim) { try? data.write(to: u, options: .atomic) }
+    }
+
     func refresh() async {
         if Store.demo { return }
+        let slow = Task { try? await Task.sleep(nanoseconds: 600_000_000); if !Task.isCancelled { refreshing = true } }
+        defer { slow.cancel(); refreshing = false }
         do {
             let d = try await API.get("/api/state")
             // compare with what we show on a background thread and assign only what really changed:
@@ -87,11 +107,14 @@ final class Store: ObservableObject {
             if let v = diff.3 { folders = v }
             if let v = diff.4 { messages = v }
             loggedIn = true; offline = false
+            if ProxyCfg.shared.active { ProxyCfg.shared.state = "ok" }
+            saveCache(d)
             Task { await Plugins.shared.load() }
         } catch let e as API.Err where e.status == 401 {
             loggedIn = false
         } catch {
             offline = true
+            if ProxyCfg.shared.active { ProxyCfg.shared.state = "fail" }
             if loggedIn == nil { loggedIn = false }
         }
     }
@@ -116,6 +139,7 @@ final class Store: ObservableObject {
 
     func logout() async {
         _ = try? await API.post("/api/auth/logout")
+        if let u = cacheURL { try? FileManager.default.removeItem(at: u) }
         stop()
         loggedIn = false
         Plugins.shared.reset()
@@ -134,7 +158,7 @@ struct RootView: View {
         Group {
             switch st.loggedIn {
             case .none:
-                ZStack { Pal.surface.ignoresSafeArea(); ProgressView().controlSize(.large) }
+                Pal.surface.ignoresSafeArea()
             case .some(false):
                 LoginView()
             case .some(true):

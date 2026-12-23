@@ -162,9 +162,8 @@ struct PageHeader: View {
     var body: some View {
         HStack(spacing: 10) {
             if let b = back { RoundIconButton(icon: "arrow.left", size: 46, action: b).accessibilityIdentifier("back") }
-            Text(title).font(.system(size: 20, weight: .bold)).foregroundColor(Pal.onSurface)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).frame(height: 46)
-                .glass(Capsule())
+            Text(title).font(.system(size: 22, weight: .bold)).foregroundColor(Pal.onSurface)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).frame(height: 46)
         }.padding(.horizontal, 14).padding(.vertical, 6)
     }
 }
@@ -218,8 +217,9 @@ struct HomeBar: View {
             }
             Spacer(minLength: 0)
             Button { if tab != 5 { UIImpactFeedbackGenerator(style: .light).impactOccurred() }; withAnimation { tab = 5 } } label: {
-                AvatarView(url: st.me.s("avatar"), initials: initialsOf(st.me.s("name")), color: st.me.s("color"), size: 40)
-                    .overlay(Circle().stroke(tab == 5 ? Pal.primary : Color.clear, lineWidth: 3))
+                AvatarView(url: st.me.s("avatar"), initials: initialsOf(st.me.s("name")), color: st.me.s("color"), size: 38)
+                    .padding(4).background(Circle().fill(tab == 5 ? Color(hex: st.me.s("color").isEmpty ? "6D4FE0" : st.me.s("color")) : Color.clear))
+                    .animation(.easeInOut(duration: 0.25), value: tab)
             }.buttonStyle(.plain).frame(width: 44).accessibilityIdentifier("tab5")
         }
         .padding(.horizontal, 8).frame(height: 56).frame(maxWidth: .infinity)
