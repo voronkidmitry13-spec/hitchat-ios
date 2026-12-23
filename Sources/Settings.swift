@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-enum SPage: Hashable { case stickers, bots, shop, plugins, admin, language, login, folders, profile, wallet, coins, mining, music, appearance, about, notifications, privacy, chats, data, devices, accounts, proxy }
+enum SPage: Hashable { case themes, stickers, bots, shop, plugins, admin, language, login, folders, profile, wallet, coins, mining, music, appearance, about, notifications, privacy, chats, data, devices, accounts, proxy }
 
 struct SettingsView: View {
     @EnvironmentObject var st: Store
@@ -38,6 +38,7 @@ struct SettingsView: View {
                     SectionLabel("Внешний вид и чаты")
                     SectionCard {
                         NavRow(icon: "paintpalette.fill", color: Color(hex: "6D4FE0"), title: "Оформление", subtitle: "Тема и цвет приложения") { path.append(.appearance) }
+                        NavRow(icon: "paintbrush.fill", color: Color(hex: "E0245E"), title: "Стили", subtitle: "Профиль и кнопки, магазин стилей") { path.append(.themes) }
                         NavRow(icon: "folder.fill", color: Color(hex: "16A9A1"), title: "Папки", subtitle: "Свои вкладки, чаты в папках") { path.append(.folders) }
                         NavRow(icon: "face.smiling.fill", color: Color(hex: "E5457A"), title: "Стикеры и эмодзи", subtitle: "Наборы, свои стикеры, звуки") { path.append(.stickers) }
                         NavRow(icon: "bag.fill", color: Color(hex: "F59A23"), title: "Магазин", subtitle: "Плагины и баннеры для профиля") { path.append(.shop) }
@@ -67,7 +68,7 @@ struct SettingsView: View {
 
                     SectionLabel("О приложении")
                     SectionCard {
-                        NavRow(icon: "info.circle.fill", color: Color(hex: "00ACC1"), title: "О приложении", subtitle: "hitchat для iOS · 1.1") { path.append(.about) }
+                        NavRow(icon: "info.circle.fill", color: Color(hex: "00ACC1"), title: "О приложении", subtitle: "Версия 4.00 · iOS") { path.append(.about) }
                     }
                     Spacer().frame(height: barInset + 20)
                 }
@@ -99,6 +100,7 @@ struct SettingsView: View {
                 case .mining: MiningPage()
                 case .music: MusicSettingsPage()
                 case .appearance: AppearancePage()
+                case .themes: ThemePage()
                 case .about: AboutPage()
                 case .proxy: ProxyPage()
                 }
@@ -310,11 +312,32 @@ struct AppearancePage: View {
 struct AboutPage: View {
     @EnvironmentObject var st: Store
     @State private var confirm = false
+    private var appVersion: String { "4.00" }
+    private var deviceName: String { var s = utsname(); uname(&s); let m = withUnsafePointer(to: &s.machine) { $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) } }; return UIDevice.current.model + " · " + m }
+    private func aboutRow(_ a: String, _ b: String) -> some View {
+        HStack { Text(a).foregroundColor(Pal.onVariant); Spacer(); Text(b).fontWeight(.semibold).foregroundColor(Pal.onSurface).multilineTextAlignment(.trailing) }.font(.system(size: 16)).padding(.horizontal, 18).padding(.vertical, 13)
+    }
     var body: some View {
         SubPage(title: "О приложении") {
-            LogoView(size: 96).padding(.top, 10)
-            Text("hitchat").font(.system(size: 26, weight: .bold)).foregroundColor(Pal.onSurface)
-            Text("Версия 1.1 · iOS").foregroundColor(Pal.onVariant)
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(appVersion).font(.system(size: 56, weight: .black)).foregroundColor(Pal.primary).minimumScaleFactor(0.6).lineLimit(1)
+                    Text("версия").font(.system(size: 20, weight: .bold)).foregroundColor(Pal.onVariant)
+                }
+                Spacer()
+                LogoView(size: 84)
+            }.padding(.horizontal, 24).padding(.top, 6).padding(.bottom, 8)
+            SectionLabel("О приложении")
+            SectionCard {
+                VStack(spacing: 0) {
+                    aboutRow("Платформа", "iOS \(UIDevice.current.systemVersion)")
+                    aboutRow("Устройство", deviceName)
+                    aboutRow("Сборка", appVersion + " · " + ((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "1"))
+                    aboutRow("Пакет", Bundle.main.bundleIdentifier ?? "fun.hitchat.ios")
+                    aboutRow("Сервер", "hitchat.fun")
+                    aboutRow("Доступно на", "Android · iOS · Web")
+                }
+            }
             SectionCard {
                 Link(destination: API.base) { HStack { Label("Открыть hitchat.fun", systemImage: "globe"); Spacer() }.padding(18) }
             }

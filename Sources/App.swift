@@ -139,6 +139,7 @@ final class Store: ObservableObject {
 
     func logout() async {
         _ = try? await API.post("/api/auth/logout")
+        ThemeStore.shared.reset()
         if let u = cacheURL { try? FileManager.default.removeItem(at: u) }
         stop()
         loggedIn = false

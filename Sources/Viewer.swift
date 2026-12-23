@@ -120,8 +120,7 @@ struct MediaCarousel: View {
             if items.count == 1 { cell(items[0], 0) }
             else if items.count > 1 {
                 ZStack(alignment: .bottom) {
-                    TabView(selection: $page) { ForEach(Array(items.enumerated()), id: \.offset) { i, it in cell(it, i).tag(i) } }
-                        .tabViewStyle(.page(indexDisplayMode: .never)).frame(height: 320)
+                    pager
                     HStack(spacing: 6) { ForEach(0..<items.count, id: \.self) { i in Circle().fill(i == page ? Color.white : Color.white.opacity(0.45)).frame(width: 7, height: 7) } }
                         .padding(.horizontal, 10).padding(.vertical, 6).background(.black.opacity(0.35), in: Capsule()).padding(.bottom, 10)
                 }
@@ -130,6 +129,33 @@ struct MediaCarousel: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .fullScreenCover(item: $start) { s in MediaViewer(items: s.items, index: s.index) }
+    }
+
+    /// Own pager: the whole photo area swipes left/right (the stock paging TabView inside a List only reacted in a narrow strip).
+    @State private var drag: CGFloat = 0
+    private var pager: some View {
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.offset) { i, it in cell(it, i).frame(width: geo.size.width, height: 320).clipped() }
+            }
+            .offset(x: -CGFloat(page) * geo.size.width + drag)
+            .animation(.interactiveSpring(response: 0.3, dampingFraction: 0.85), value: page)
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 8, coordinateSpace: .local)
+                .onChanged { v in
+                    guard abs(v.translation.width) > abs(v.translation.height) else { return }
+                    var d = v.translation.width
+                    if (page == 0 && d > 0) || (page == items.count - 1 && d < 0) { d /= 3 }
+                    drag = d
+                }
+                .onEnded { v in
+                    defer { withAnimation(.interactiveSpring(response: 0.3, dampingFraction: 0.85)) { drag = 0 } }
+                    guard abs(v.translation.width) > abs(v.translation.height) else { return }
+                    let w = geo.size.width, p = v.predictedEndTranslation.width
+                    if (v.translation.width < -w * 0.18 || p < -w * 0.4) && page < items.count - 1 { page += 1 }
+                    else if (v.translation.width > w * 0.18 || p > w * 0.4) && page > 0 { page -= 1 }
+                })
+        }.frame(height: 320).clipped()
     }
 
     private func cell(_ it: MediaItem, _ i: Int) -> some View {

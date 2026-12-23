@@ -10,6 +10,9 @@ struct ProfileScreen: View {
     let user: J
     var asTab = false
 
+    @ObservedObject private var ts = ThemeStore.shared
+    private var th: J { ts.theme(id, own: own) }
+    private var pf: J { th.o("profile") ?? [:] }
     @State private var content: J = [:]
     @State private var tracks: [J] = []
     @State private var tab = 0
@@ -27,7 +30,7 @@ struct ProfileScreen: View {
     private var id: String { user.s("id") }
     private var own: Bool { id == st.me.s("id") }
     private var u: J { own ? st.me.merging(user) { a, _ in a } : user }
-    private var accent: Color { Color(hex: u.s("color").isEmpty ? "6D4FE0" : u.s("color")) }
+    private var accent: Color { pf.hex("accent") ?? Color(hex: u.s("color").isEmpty ? "6D4FE0" : u.s("color")) }
 
     var body: some View {
         ScrollView {
@@ -35,10 +38,11 @@ struct ProfileScreen: View {
                 cover
                 VStack(spacing: 2) {
                     HStack(spacing: 8) {
-                        MarkedName(u: u, size: 28).font(.system(size: 28, weight: .heavy)).foregroundColor(Pal.onSurface).multilineTextAlignment(.center)
+                        MarkedName(u: u, size: CGFloat(pf.dbl("nameSize", 28))).font(.system(size: CGFloat(pf.dbl("nameSize", 28)), weight: .heavy)).foregroundColor(Pal.onSurface).multilineTextAlignment(.center)
                         if u.b("bot") { Text("БОТ").font(.system(size: 11, weight: .bold)).foregroundColor(Pal.onPrimaryContainer).padding(.horizontal, 8).padding(.vertical, 2).background(Pal.primaryContainer, in: Capsule()) }
                     }.padding(.horizontal, 20)
-                    Text(own ? "в сети" : (u.b("online") ? "в сети" : (u.s("lastSeen").isEmpty ? "был(а) недавно" : "был(а) " + ago(u.s("lastSeen"))))).font(.system(size: 15)).foregroundColor(own || u.b("online") ? Color(hex: "2FB36B") : Pal.onVariant)
+                    if !th.hidesKey("status") { Text(own ? "в сети" : (u.b("online") ? "в сети" : (u.s("lastSeen").isEmpty ? "был(а) недавно" : "был(а) " + ago(u.s("lastSeen"))))).font(.system(size: 15)).foregroundColor(own || u.b("online") ? Color(hex: "2FB36B") : Pal.onVariant) }
+                    if !pf.s("tagline").isEmpty { Text(pf.s("tagline")).font(.system(size: 15)).foregroundColor(Pal.onVariant).multilineTextAlignment(.center).padding(.horizontal, 24).padding(.top, 2) }
                 }
                 if !own { tiles.padding(.top, 18) }
                 blocks
@@ -56,6 +60,7 @@ struct ProfileScreen: View {
             MediaViewer(items: content.a("media").map { MediaItem(url: $0.s("url"), video: isVideoURL($0.s("url"))) }, index: max(0, content.a("media").firstIndex { $0.s("url") == b.id } ?? 0))
         }
         .task { await load() }
+        .task { if own { await ts.loadMine() } else { await ts.loadFor(id) } }
         .confirmationDialog("История из архива", isPresented: Binding(get: { archiveSel != nil }, set: { if !$0 { archiveSel = nil } }), titleVisibility: .visible) {
             Button("Опубликовать снова") { if let a = archiveSel { Task { _ = try? await API.post("/api/stories/archive/\(a.s("id"))/repost", ["hours": 24]); await load(); await st.refresh() } } }
             Button("Удалить", role: .destructive) { if let a = archiveSel { Task { _ = try? await API.delete("/api/stories/archive/\(a.s("id"))"); await load() } } }
@@ -69,26 +74,26 @@ struct ProfileScreen: View {
     // MARK: cover
     private var cover: some View {
         ZStack(alignment: .bottom) {
-            BannerView(banner: u.s("banner"), accent: accent, height: 210, pageBg: AnyView(profileBgFlat)).frame(maxHeight: .infinity, alignment: .top)
+            BannerView(banner: u.s("banner"), accent: accent, height: CGFloat(pf.dbl("coverHeight", 200) + 10), pageBg: AnyView(profileBgFlat)).frame(maxHeight: .infinity, alignment: .top)
 
-            AvatarView(url: u.s("avatar"), initials: initialsOf(u.s("name")), color: u.s("color"), size: 108)
+            AvatarView(url: u.s("avatar"), initials: initialsOf(u.s("name")), color: u.s("color"), size: CGFloat(pf.dbl("avatarSize", 108)))
                 .padding(5).background(Pal.pageBg, in: Circle()).shadow(color: .black.opacity(0.2), radius: 8, y: 3)
                 .padding(6).overlay(SegmentedRing(viewed: content.a("stories").map { $0.b("viewed") }, lineWidth: 3.5))
                 .overlay(alignment: .bottomTrailing) { if !own && u.b("online") { Circle().fill(Color(hex: "2FB36B")).frame(width: 20, height: 20).overlay(Circle().stroke(Pal.pageBg, lineWidth: 3)).offset(x: -8, y: -8) } }
         }
         .overlay(alignment: .bottom) { wornGifts }
-        .frame(height: 250)
+        .frame(height: CGFloat(pf.dbl("coverHeight", 200) + 50))
         .overlay(alignment: .topLeading) {
-            if !asTab { glassButton("arrow.left") { dismiss() }.padding(10).padding(.top, topInset) }
+            if !asTab && th.btn("back")?.b("hidden") != true { glassButton("arrow.left") { dismiss() }.themed(th.btn("back")).padding(10).padding(.top, topInset) }
         }
         .overlay(alignment: .topTrailing) {
-            if own { glassButton("pencil") { sheet = .edit }.padding(10).padding(.top, topInset) }
+            if own && th.btn("edit")?.b("hidden") != true { glassButton("pencil") { sheet = .edit }.themed(th.btn("edit")).padding(10).padding(.top, topInset) }
         }
     }
 
     private var topInset: CGFloat { (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.top) ?? 47 }
 
-    private var worn: [J] { Array(gifts.filter { $0.b("pinned") }.prefix(4)) }
+    private var worn: [J] { th.hidesKey("orbit") ? [] : Array(gifts.filter { $0.b("pinned") }.prefix(4)) }
     /// Worn gifts (up to 4) sit in round badges around the avatar, like on Android; each one floats a little.
     private var wornGifts: some View {
         let spots: [(CGFloat, CGFloat)] = [(96, 45), (-96, 45), (84, -11), (-84, -11)]
@@ -125,21 +130,28 @@ struct ProfileScreen: View {
                 tile("diamond.fill", "Кошелёк") { sheet = .wallet }
                 tile("hammer.fill", "Майнинг") { sheet = .mining }
             } else {
-                tile("bubble.left.fill", "Сообщение") { message() }
-                tile("phone.fill", "Звонок") { call(video: false) }
-                tile("video.fill", "Видео") { call(video: true) }
-                tile(isContact ? "person.badge.minus" : "person.badge.plus", isContact ? "Убрать" : "В друзья", tint: isContact ? Pal.error : nil) { toggleContact() }
+                tile("bubble.left.fill", "Сообщение", key: "msg") { message() }
+                tile("phone.fill", "Звонок", key: "call") { call(video: false) }
+                tile("video.fill", "Видео", key: "video") { call(video: true) }
+                tile(isContact ? "person.badge.minus" : "person.badge.plus", isContact ? "Убрать" : "В друзья", tint: isContact ? Pal.error : nil, key: "friend") { toggleContact() }
             }
         }.padding(.horizontal, 17)
     }
 
-    private func tile(_ icon: String, _ label: String, tint: Color? = nil, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 22)).foregroundColor(tint ?? Pal.primary)
-                Text(label).font(.system(size: 12, weight: .bold)).foregroundColor(Pal.onVariant).lineLimit(1).minimumScaleFactor(0.8)
-            }.frame(maxWidth: .infinity).frame(height: 66).card(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        }.buttonStyle(BounceStyle())
+    @ViewBuilder private func tile(_ icon: String, _ label: String, tint: Color? = nil, key: String = "", _ action: @escaping () -> Void) -> some View {
+        let b = key.isEmpty ? nil : th.btn(key)
+        if b?.b("hidden") != true {
+            let r = CGFloat(b?.dbl("radius", -1) ?? -1) >= 0 ? CGFloat(b!.dbl("radius", 20)) : CGFloat(pf.dbl("cardRadius", 20))
+            Button(action: action) {
+                VStack(spacing: 4) {
+                    Image(systemName: icon).font(.system(size: 22)).foregroundColor(tint ?? accent)
+                    Text((b?.s("label") ?? "").isEmpty ? label : b!.s("label")).font(.system(size: 12, weight: .bold)).foregroundColor(b?.hex("textColor") ?? Pal.onVariant).lineLimit(1).minimumScaleFactor(0.8)
+                }.frame(maxWidth: .infinity).frame(height: 66)
+                .background(b?.hex("color") ?? pf.hex("cardBg") ?? Color.clear)
+                .card(RoundedRectangle(cornerRadius: r, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
+            }.buttonStyle(BounceStyle()).themed(b)
+        }
     }
 
     // MARK: pinned track and channel
@@ -418,4 +430,11 @@ func profileLayoutOrder(_ l: [String]) -> [String] {
     for k in l where all.contains(k) && !out.contains(k) { out.append(k) }
     for k in all where !out.contains(k) { out.append(k) }
     return out
+}
+
+extension View {
+    /// Scale / offset / opacity from the style of one button.
+    func themed(_ b: J?) -> some View {
+        self.scaleEffect(CGFloat(b?.dbl("scale", 1) ?? 1)).offset(x: CGFloat(b?.dbl("dx", 0) ?? 0), y: CGFloat(b?.dbl("dy", 0) ?? 0)).opacity(b?.dbl("opacity", 1) ?? 1)
+    }
 }

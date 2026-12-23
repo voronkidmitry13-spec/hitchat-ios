@@ -97,6 +97,11 @@ struct TabTitle<Trailing: View>: View {
             Spacer()
             trailing
         }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 6)
+        .background(alignment: .top) {
+            Rectangle().fill(.thinMaterial)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .ignoresSafeArea(edges: .top)
+        }
     }
 }
 
